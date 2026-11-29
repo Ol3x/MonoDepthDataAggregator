@@ -1,4 +1,3 @@
-
 # Motivation
 
 Monocular depth estimation research increasingly relies on training on mixtures of datasets. Building such mixtures is challenging: datasets follow different conventions, formats and directory structures, and often require dataset-specific preprocessing.
@@ -20,7 +19,7 @@ A core principle is to decouple dataset integration from dataset curation.
 
 Once integrated, a dataset becomes a reusable resource across multiple independent aggregation projects. Each project can define its own selection criteria without affecting the underlying datasets or other projects.
 
-For example, one project may exclude scenes containing flying pixels, while another may retain them to maximize training data diversity.
+For example, one project may exclude scenes containing flying pixels, while another may retain them to maximize training data diversity. Similarly, one project may favor datasets where depth maps represent the surfaces of transparent objects, such as glass, while another may favor datasets where depth values correspond to the objects visible behind them.
 
 The goal is not to build another fixed dataset, but to provide shared infrastructure for constructing, inspecting and reproducing custom dataset mixtures.
 
