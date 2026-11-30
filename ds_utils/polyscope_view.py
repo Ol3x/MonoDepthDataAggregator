@@ -13,13 +13,38 @@ def show_polyscope(archive_path):
     distances = arrays["range_m"][valid]
     points = arrays["rays"][valid] * distances[:, None]
     colors = arrays["rgb"][valid]
-    import tkinter as tk
+    import json
+    import subprocess
 
-    screen = tk.Tk()
-    screen.withdraw()
-    width = screen.winfo_screenwidth()
-    height = screen.winfo_screenheight()
-    screen.destroy()
+    monitor_query = """import json
+import gi
+
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk
+
+display = Gdk.Display.get_default()
+monitors = []
+for index in range(display.get_n_monitors()):
+    geometry = display.get_monitor(index).get_geometry()
+    monitors.append({
+        "x": geometry.x,
+        "y": geometry.y,
+        "width": geometry.width,
+        "height": geometry.height,
+        "scale": display.get_monitor(index).get_scale_factor(),
+    })
+print(json.dumps(monitors))
+"""
+    result = subprocess.run(
+        ["/usr/bin/python3", "-c", monitor_query],
+        check=True, capture_output=True, text=True,
+    )
+    monitors = json.loads(result.stdout)
+    width, height = 1280, 800
+    if monitors:
+        monitor = max(monitors, key=lambda item: item["width"] * item["height"])
+        width = monitor["width"] * monitor["scale"]
+        height = monitor["height"] * monitor["scale"]
 
     ps.init()
     ps.set_window_size(width, height)
