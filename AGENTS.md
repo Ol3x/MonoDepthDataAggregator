@@ -156,3 +156,18 @@ Prioritize integrating and validating datasets that are already available locall
 Use `std` and `std_viz` consistently throughout the codebase. Remove the obsolete `fmt`, `fmt_viz` and `format_paths` references.
 
 Never relocate existing data, modify raw datasets or override user-configured storage paths. Report unavailable datasets and storage devices in `.agent/USER_REVIEW.md`.
+
+## Python environment and dependency management
+
+Use Mamba for Python environment and dependency management. Do not install Conda, Anaconda or Miniconda.
+
+- Create a dedicated Mamba environment named `monodepth-data-aggregator`.
+- Maintain a version-controlled `environment.yml` for reproducible environment creation.
+- Maintain `pyproject.toml` for Python packaging and dependency declarations.
+- Independently install required dependencies into the dedicated environment.
+- Execute tests, standardization pipelines and visualization tools within this environment.
+- Use `mamba run -n monodepth-data-aggregator` for non-interactive execution.
+- Never modify the user's existing environments or system Python.
+- Keep dependency specifications consistent and avoid unnecessary dependencies.
+
+If Mamba is unavailable or sandbox permissions prevent environment creation or package installation, report the blocker in `.agent/USER_REVIEW.md`. Do not bypass sandbox restrictions.
