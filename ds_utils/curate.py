@@ -7,7 +7,7 @@ from matplotlib.backend_bases import key_press_handler
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 
-from .preview import draw_sample
+from .preview import open_webgl_sample
 from .selection import Scope, is_selected, read_rules, update_rule
 from .storage import StoragePreflightError
 
@@ -79,6 +79,8 @@ class _CurationWindow:
         self.toolbar = NavigationToolbar2Tk(self.canvas, viewer, pack_toolbar=False)
         self.toolbar.pack(side="bottom", fill="x")
         self.canvas.mpl_connect("key_press_event", key_press_handler)
+        self.canvas.mpl_connect("button_press_event", self._open_gallery_sample)
+        self.gallery_samples = []
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
 
         dataset_row = self._populate(dataset, samples)
@@ -155,12 +157,7 @@ class _CurationWindow:
         self.figure.clear()
         self.toolbar.update()
         sample = self.samples.get(row)
-        if sample is None:
-            scope = self.scopes.get(row)
-            path = (scope.dataset, scope.release, *scope.hierarchy) if scope else ()
-            caption = " / ".join(part for part in path if part is not None)
-            self.detail.configure(text=f"{caption}\nChoose a sample to preview its RGB, range and point cloud.")
-        else:
+        if sample is not None:
             self.detail.configure(text=sample.source_id)
             try:
                 arrays = self.open_sample(sample)
@@ -168,8 +165,60 @@ class _CurationWindow:
                 self.preview_error.configure(text=str(exc))
                 self.preview_error.pack(fill="x", after=self.detail)
             else:
-                self.probe_callbacks = draw_sample(self.figure, **arrays, stacked=True)
+                open_webgl_sample(**arrays, title=sample.source_id)
+            self.canvas.draw_idle()
+            return
+
+        scope = self.scopes.get(row)
+        caption = " / ".join(
+            part for part in ((scope.dataset, scope.release, *scope.hierarchy) if scope else ())
+            if part is not None
+        )
+        self.gallery_samples = [
+            candidate for candidate in self.samples.values()
+            if candidate.release == scope.release
+            and candidate.hierarchy[:len(scope.hierarchy)] == scope.hierarchy
+        ] if scope else []
+        self.detail.configure(text=f"{caption}\nScene samples · click a preview to open its 3D view.")
+        self._draw_scene_gallery()
         self.canvas.draw_idle()
+
+    def _draw_scene_gallery(self):
+        from math import ceil
+
+        import numpy as np
+
+        columns = 2
+        rows = ceil(len(self.gallery_samples) / columns) if self.gallery_samples else 1
+        grid = self.figure.add_gridspec(rows, columns)
+        for index, sample in enumerate(self.gallery_samples):
+            try:
+                arrays = self.open_sample(sample)
+            except ValueError:
+                continue
+            cell = grid[index // columns, index % columns].subgridspec(1, 2)
+            rgb_axis = self.figure.add_subplot(cell[0, 0])
+            depth_axis = self.figure.add_subplot(cell[0, 1])
+            rgb_axis._mdda_sample = sample
+            depth_axis._mdda_sample = sample
+            rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
+            rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], fontsize=8)
+            rgb_axis.set_axis_off()
+            depth_axis.imshow(
+                np.ma.masked_where(~arrays["geometry_valid"], arrays["range_m"]),
+                interpolation="nearest",
+            )
+            depth_axis.set_title("Range (m)", fontsize=8)
+            depth_axis.set_axis_off()
+
+    def _open_gallery_sample(self, event):
+        if event.button != 1 or event.inaxes is None:
+            return
+        for axis in self.figure.axes:
+            if axis is event.inaxes and hasattr(axis, "_mdda_sample"):
+                arrays = self.open_sample(axis._mdda_sample)
+                open_webgl_sample(**arrays, title=axis._mdda_sample.source_id)
+                return
 
     def _edit(self, value):
         row = self._current_row()

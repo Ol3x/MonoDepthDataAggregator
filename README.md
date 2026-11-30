@@ -302,7 +302,7 @@ never write standardized archives.
 
 ### Curate with the desktop viewer
 
-From the checkout on a desktop with Tk and Matplotlib available, open
+From the checkout on a desktop with Tk, Matplotlib and a WebGL-capable browser available, open
 the same project in the graphical browser.
 
 ```bash
@@ -316,14 +316,13 @@ included and total frame counts. Select a row and use **Include**,
 the inherited choice. Edits save immediately to the project file and
 are available to terminal listing and manifest export.
 
-Select a frame to view RGB, Euclidean range in meters and the reconstructed
-point cloud. The cloud opens facing forward along the camera axis, with
-the same up and right directions as RGB. The cloud includes one point per
-pixel with valid geometry at the original resolution, including while rotating.
-The title shows the point count. Missing geometry appears dark in the range map. Click a pixel
-in either image to probe it, press Escape to clear the probe and drag the
-cloud to rotate it. If a frame goes missing or becomes unreadable, its
-preview displays an error and you can choose another frame.
+Select a scene row to see RGB and Euclidean range previews for every
+published sample beneath it. Click a preview or its sample row to open the
+full-resolution 3D point cloud in your browser. The cloud uses WebGL,
+preserves one point per pixel with valid geometry, and opens facing forward
+along the camera axis with +X right and +Y down. Drag to rotate and hover
+points to inspect their 3D coordinates. The sample arrays remain at native
+resolution.
 
 The viewer opens one dataset and one project at a time. It scans metadata
 at startup and builds a tree of all published entries. Reopen it to pick

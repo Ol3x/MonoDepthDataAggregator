@@ -1,5 +1,14 @@
 # Quality and verification ledger
 
+## Scene previews and WebGL sample view — 2026-11-30
+
+The 75-test suite passed, with one desktop test skipped because the run did
+not enable the interactive UI fixture. A synthetic HTML smoke check
+confirmed the browser output is a Scatter3d scene containing every valid
+point and launches through the system browser hook. Tk scene-gallery
+interaction and the browser rendering of a full Hypersim cloud remain to be
+visually confirmed.
+
 ## Full-resolution point clouds — 2026-11-30
 
 All 75 tests passed with desktop checks enabled. A regression fixture checks

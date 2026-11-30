@@ -1,5 +1,12 @@
 # Human Evaluation and Feedback
 
+## Scene previews and WebGL sample view — 2026-11-30
+
+To try the new flow, open the curation window and select the ai_001_001
+scene row. It should show paired RGB and range previews for its three
+published frames. Click a preview or frame row to open a browser tab with
+the full point cloud. The browser needs WebGL enabled.
+
 ## Full-resolution point clouds — 2026-11-30
 
 Reopen the viewer with your existing project and select frame 0001. Expect

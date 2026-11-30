@@ -1,5 +1,12 @@
 # Persistent development log
 
+## Scene previews and WebGL sample view — 2026-11-30
+
+The curation window now displays all descendant samples as paired RGB and
+range previews when a hierarchy row is selected. Selecting a sample opens a
+browser WebGL point cloud using Plotly Scatter3d. Plotly 7.2.0 was installed
+in the project environment.
+
 ## Full-resolution point clouds — 2026-11-30
 
 Removed point-cloud subsampling in both previews in response to user
