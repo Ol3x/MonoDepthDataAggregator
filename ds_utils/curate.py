@@ -300,6 +300,8 @@ class _CurationWindow:
         self.gallery_results.put((generation, index, sample, result, error))
 
     def _show_gallery_results(self, generation):
+        import numpy as np
+
         if generation != self.gallery_generation:
             return
         changed = False
