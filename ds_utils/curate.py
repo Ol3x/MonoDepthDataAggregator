@@ -335,22 +335,24 @@ class _CurationWindow:
         self.gallery_pending.clear()
         rows = max(1, len(self.gallery_samples))
         grid = self.figure.add_gridspec(
-            rows, 4, height_ratios=[1] * rows,
-            width_ratios=(1.15, 1.15, 1.15, 1.0), hspace=0.38, wspace=0.16,
+            rows, 5, height_ratios=[1] * rows,
+            width_ratios=(1.1, 1.1, 1.1, 1.1, 1.0), hspace=0.38, wspace=0.16,
         )
         for index, sample in enumerate(self.gallery_samples):
-            axes = tuple(self.figure.add_subplot(grid[index, column]) for column in range(4))
+            axes = tuple(self.figure.add_subplot(grid[index, column]) for column in range(5))
             for axis in axes:
                 axis._mdda_sample = sample
                 axis.set_facecolor("#202833")
                 axis.title.set_color("#e1e4e8")
                 axis.set_axis_off()
             axes[0].set_title("Loading sample…", color="#dce6ee", fontsize=9)
-            axes[1].set_title("Euclidean depth (m)", color="#dce6ee", fontsize=9)
-            axes[2].set_title("Ray Z", color="#dce6ee", fontsize=9)
-            axes[3].set_axis_on()
-            axes[3].tick_params(colors="#aebdc9", labelsize=8)
-            for spine in axes[3].spines.values():
+            axes[1].set_title("Z-depth · nearest", color="#dce6ee", fontsize=9)
+            axes[2].set_title("Z-depth · bilinear", color="#dce6ee", fontsize=9)
+            axes[3].set_title("Ray Z", color="#dce6ee", fontsize=9)
+            axes[4].set_title("Z-depth distribution", color="#dce6ee", fontsize=9)
+            axes[4].set_axis_on()
+            axes[4].tick_params(colors="#aebdc9", labelsize=8)
+            for spine in axes[4].spines.values():
                 spine.set_color("#465360")
             self.gallery_axes[sample] = axes
             self.gallery_pending.add(sample)
@@ -385,16 +387,18 @@ class _CurationWindow:
             self.gallery_pending.discard(sample)
             if axes is None:
                 continue
-            rgb_axis, depth_axis, ray_z_axis, histogram_axis = axes
+            rgb_axis, depth_axis, interpolated_depth_axis, ray_z_axis, histogram_axis = axes
             if error:
                 rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)
                 continue
             rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
             rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#dce6ee", fontsize=9)
-            depth_axis.imshow(
-                depth_to_viz(arrays["range_m"], arrays["geometry_valid"]),
-                interpolation="nearest",
-            )
+            z_depth = arrays["range_m"] * arrays["rays"][..., 2]
+            valid = arrays["geometry_valid"]
+            z_depth_viz = depth_to_viz(z_depth, valid)
+            depth_axis.imshow(z_depth_viz, interpolation="nearest")
+            interpolated_depth_axis.imshow(z_depth_viz, interpolation="bilinear")
+            interpolated_depth_axis.set_title("Z-depth · bilinear", color="#dce6ee", fontsize=9)
             ray_z = arrays["rays"][..., 2]
             ray_min, ray_max = np.percentile(ray_z, (1, 99))
             if ray_max - ray_min < 1e-6:
@@ -409,10 +413,10 @@ class _CurationWindow:
                 f"Ray Z · {ray_min:.2f} to {ray_max:.2f}",
                 color="#dce6ee", fontsize=9,
             )
-            valid_depth = arrays["range_m"][arrays["geometry_valid"]]
+            valid_depth = z_depth[valid]
             if valid_depth.size:
                 histogram_axis.hist(valid_depth, bins=48, color="#57c7b5", alpha=0.9)
-            histogram_axis.set_title("Depth distribution", color="#dce6ee", fontsize=9)
+            histogram_axis.set_title("Z-depth distribution", color="#dce6ee", fontsize=9)
             histogram_axis.set_xlabel("Meters", color="#aebdc9", fontsize=8)
             histogram_axis.set_ylabel("Pixels", color="#aebdc9", fontsize=8)
             histogram_axis.grid(axis="y", color="#35414d", alpha=0.7)

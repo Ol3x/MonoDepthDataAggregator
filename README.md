@@ -316,8 +316,8 @@ included and total frame counts. Select a row and use **Include**,
 the inherited choice. Edits save immediately to the project file and
 are available to terminal listing and manifest export.
 
-Select a scene row to see one row per sample with RGB, Euclidean depth, the
-unit-ray Z component and a valid-depth histogram. Select an individual sample
+Select a scene row to see one row per sample with RGB, Z-depth at nearest and bilinear display interpolation,
+the unit-ray Z component and a valid Z-depth histogram. Select an individual sample
 to show its 2D views. Click **Open 3D view** to launch the full-resolution
 point cloud in Polyscope. It includes every pixel with valid geometry, opens
 facing forward along the camera axis, and uses +X right and +Y down. Drag to
