@@ -324,11 +324,20 @@ class _CurationWindow:
                 depth_to_viz(arrays["range_m"], arrays["geometry_valid"]),
                 interpolation="nearest",
             )
+            ray_z = arrays["rays"][..., 2]
+            ray_min, ray_max = np.percentile(ray_z, (1, 99))
+            if ray_max - ray_min < 1e-6:
+                ray_min, ray_max = float(ray_z.min()), float(ray_z.max())
+                if ray_max - ray_min < 1e-6:
+                    ray_min, ray_max = ray_min - 0.01, ray_max + 0.01
             ray_z_axis.imshow(
-                arrays["rays"][..., 2], cmap="coolwarm", vmin=-1, vmax=1,
+                ray_z, cmap="Spectral", vmin=ray_min, vmax=ray_max,
                 interpolation="nearest",
             )
-            ray_z_axis.set_title("Unit ray Z component", color="#dce6ee", fontsize=9)
+            ray_z_axis.set_title(
+                f"Ray Z · {ray_min:.2f} to {ray_max:.2f}",
+                color="#dce6ee", fontsize=9,
+            )
             valid_depth = arrays["range_m"][arrays["geometry_valid"]]
             if valid_depth.size:
                 histogram_axis.hist(valid_depth, bins=48, color="#57c7b5", alpha=0.9)
