@@ -347,7 +347,7 @@ class _CurationWindow:
                 axis.set_axis_off()
             axes[0].set_title("Loading sample…", color="#dce6ee", fontsize=9)
             axes[1].set_title("Z-depth · nearest", color="#dce6ee", fontsize=9)
-            axes[2].set_title("Z-depth · bilinear", color="#dce6ee", fontsize=9)
+            axes[2].set_title("RGB + Z-depth overlay", color="#dce6ee", fontsize=9)
             axes[3].set_title("Ray Z", color="#dce6ee", fontsize=9)
             axes[4].set_title("Z-depth distribution", color="#dce6ee", fontsize=9)
             axes[4].set_axis_on()
@@ -397,8 +397,10 @@ class _CurationWindow:
             valid = arrays["geometry_valid"]
             z_depth_viz = depth_to_viz(z_depth, valid)
             depth_axis.imshow(z_depth_viz, interpolation="nearest")
-            interpolated_depth_axis.imshow(z_depth_viz, interpolation="bilinear")
-            interpolated_depth_axis.set_title("Z-depth · bilinear", color="#dce6ee", fontsize=9)
+            rgb_uint8 = np.rint(np.clip(arrays["rgb"], 0, 1) * 255).astype(np.uint8)
+            overlay = ((rgb_uint8.astype(np.float32) + z_depth_viz) * 0.5).astype(np.uint8)
+            interpolated_depth_axis.imshow(overlay, interpolation="nearest")
+            interpolated_depth_axis.set_title("RGB + Z-depth overlay", color="#dce6ee", fontsize=9)
             ray_z = arrays["rays"][..., 2]
             ray_min, ray_max = np.percentile(ray_z, (1, 99))
             if ray_max - ray_min < 1e-6:
