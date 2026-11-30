@@ -204,16 +204,16 @@ class _CurationWindow:
         closed = tk.PhotoImage(master=root, width=size, height=size)
         opened = tk.PhotoImage(master=root, width=size, height=size)
         for y in range(6, 17):
-            half = (y - 6) // 2
-            for x in range(6, 6 + half + 1):
+            half = min(y - 6, 16 - y)
+            for x in range(16 - 2 * half, 17):
                 closed.put(color, to=(x, y))
-            down_half = (y - 6) // 2
-            for x in range(6 + down_half, 17 - down_half):
+            down_half = min(y - 6, 5)
+            for x in range(11 - down_half, 12 + down_half):
                 opened.put(color, to=(x, y))
         self.tree_indicator_images = (closed, opened)
         style.element_create(
             "Large.Treeitem.indicator", "image", closed,
-            ("open", opened), width=size, sticky="w",
+            ("user1", opened), width=size, sticky="w",
         )
         style.layout("Treeview.Item", [(
             "Treeitem.padding", {
