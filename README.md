@@ -326,6 +326,14 @@ The viewer opens one dataset and one project at a time. It scans metadata
 at startup and builds a tree of all published entries. Reopen it to pick
 up newly published frames or project edits made in another session.
 
+On Linux, if the desktop text remains tiny, install the Xft build of Tk in
+the project environment and reopen the viewer. This build supports scalable
+fonts on X11.
+
+```bash
+micromamba install -n monodepth-data-aggregator -c conda-forge 'tk=8.6.13=xft*'
+```
+
 ## Export and verify a selected sample manifest
 
 With `project` and `project_dir` set as in the curation example, clear the

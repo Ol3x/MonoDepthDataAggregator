@@ -1,7 +1,7 @@
 """Desktop hierarchy and project selection alongside the sample preview."""
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font, ttk
 
 from matplotlib.backend_bases import key_press_handler
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
@@ -26,6 +26,11 @@ class _CurationWindow:
         root.title(f"Curate {dataset} — {project}")
         root.geometry("1280x700")
         root.minsize(800, 460)
+        for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
+            ui_font = font.nametofont(name, root=root)
+            ui_font.configure(size=max(13, abs(ui_font.cget("size"))))
+        body_font = font.nametofont("TkDefaultFont", root=root)
+        ttk.Style(root).configure("Treeview", rowheight=body_font.metrics("linespace") + 8)
         panes = ttk.Panedwindow(root, orient="horizontal")
         panes.pack(fill="both", expand=True)
         sidebar = ttk.Frame(panes, padding=8)
@@ -51,7 +56,9 @@ class _CurationWindow:
         self.tree.heading("#0", text="Source hierarchy")
         self.tree.heading("included", text="Included")
         self.tree.column("#0", width=270, minwidth=140)
-        self.tree.column("included", width=74, minwidth=64, stretch=False, anchor="center")
+        heading_font = font.nametofont("TkHeadingFont", root=root)
+        count_width = heading_font.measure("Included") + 16
+        self.tree.column("included", width=count_width, stretch=False, anchor="center")
         scrollbar = ttk.Scrollbar(listing, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")

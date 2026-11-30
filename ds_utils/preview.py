@@ -65,10 +65,13 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
         cloud.set_box_aspect(None, zoom=0.66)
     cloud.set(xlabel="X right (m)", ylabel="Y down (m)", zlabel="Z forward (m)")
     if stacked:
+        from matplotlib.ticker import MaxNLocator
+
         cloud.set_title("Point cloud")
-        cloud.tick_params(labelsize=8, pad=0)
+        cloud.tick_params(labelsize=10, pad=0)
         for axis in (cloud.xaxis, cloud.yaxis, cloud.zaxis):
-            axis.label.set_fontsize(8)
+            axis.set_major_locator(MaxNLocator(nbins=4))
+            axis.label.set_fontsize(10)
             axis.labelpad = 1
     else:
         cloud.set_title(f"Point cloud ({indices.size:,} points)")
@@ -85,7 +88,7 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
     hint = "Click RGB or range to inspect a pixel. Escape clears it."
     if stacked:
         hint = "Click RGB or range to inspect a pixel\nEscape clears the probe"
-    status = figure.suptitle(hint, fontsize="small" if stacked else None)
+    status = figure.suptitle(hint, fontsize=11 if stacked else None)
 
     def inspect_pixel(event):
         if event.button != 1 or event.inaxes not in (image, depth):

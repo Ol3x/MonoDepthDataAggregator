@@ -1,5 +1,15 @@
 # Quality and verification ledger
 
+## Desktop text sizing — 2026-11-30
+
+- The named Micromamba environment passed all 73 tests with
+  `MDDA_TEST_DESKTOP=1`. The three-frame Hypersim workflow also passed
+  keyboard navigation, probe, rotation, project selection and manifest checks.
+- Tk reported only the fixed family and resolved 13-, 16- and 18-point
+  requests to the same 10-point font. The Micromamba dry run resolved only a
+  Tk build replacement. The Xft install and final desktop font appearance
+  remain unverified because the existing environment is read-only here.
+
 ## Graphical curation recovery — 2026-11-30
 
 - Ran `MDDA_TEST_DESKTOP=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` on the existing display, and repeated with `python -O`. Both runs passed all 73 tests without skips. The desktop fixture covered missing and corrupt archives, project save failures, and preview recovery.

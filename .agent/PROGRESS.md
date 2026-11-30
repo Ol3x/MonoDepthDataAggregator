@@ -1,5 +1,15 @@
 # Persistent development log
 
+## Desktop text sizing — 2026-11-30
+
+- Addressed the user's report of tiny curation text. The viewer requests a
+  minimum 13-point Tk font, sizes rows and the count column from font metrics,
+  and uses larger probe and cloud labels.
+- The installed Linux Tk build exposes only the fixed 10-point X11 font.
+  The solver resolved a one-package replacement with the Xft build. The
+  existing environment is outside the writable paths, so the README and
+  USER_REVIEW.md record the installation command. See QUALITY.md for validation.
+
 ## Graphical curation recovered — 2026-11-30
 
 - Reviewed the existing `4f3c72a` checkpoint and resumed its Tk verification. No new user feedback was recorded. Read-only discovery found six configured raw roots, and RDR2 remains absent at its configured location.
