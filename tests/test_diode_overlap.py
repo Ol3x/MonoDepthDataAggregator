@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from tools.check_diode_overlap import reprojection_errors, rgb_matches
+from tools.check_diode_overlap import fit_axis_rotation, reprojection_errors, rgb_matches
 
 
 class DiodeRegistrationTests(unittest.TestCase):
@@ -49,3 +49,34 @@ class DiodeRegistrationTests(unittest.TestCase):
                                     angle, "yaw", 160, 80)
         np.testing.assert_allclose(error, 0, atol=1e-10)
         self.assertTrue(np.isinf(reprojection_errors(center, center, 180, "yaw", 160, 80)).all())
+
+    def test_fit_recovers_signed_rotation_and_only_the_active_focal_length(self):
+        # Rotate actual 3D points before projecting into two rectangular-pixel cameras.
+        # Neither the active focal length nor the signed angle is given to the fit.
+        points = np.array([[x, y, 10.] for x in (-2., 0., 1., 3.) for y in (-2., 1., 2.)])
+        for axis, active, sign in (("yaw", 1200, 1), ("pitch", 900, -1)):
+            with self.subTest(axis=axis):
+                i = 0 if axis == "yaw" else 1
+                rotated = points.copy()
+                rotated[:, i] = (24 * points[:, i] + sign * 7 * points[:, 2]) / 25
+                rotated[:, 2] = (24 * points[:, 2] - sign * 7 * points[:, i]) / 25
+
+                def pixels(xyz):
+                    return xyz[:, :2] / xyz[:, 2:] * [1200, 900] + [512, 384]
+
+                target = pixels(rotated)
+                target[:2] = [[12, 12], [999, 744]]  # spurious corner matches
+                focal, angle, errors = fit_axis_rotation(pixels(points), target, axis)
+                self.assertEqual(focal, active)
+                self.assertAlmostEqual(angle, sign * np.degrees(np.arctan2(7, 24)))
+                np.testing.assert_allclose(errors[2:], 0, atol=1e-10)
+                self.assertTrue((errors[:2] > 2).all())
+        with self.assertRaisesRegex(ValueError, "No median displacement"):
+            fit_axis_rotation(pixels(points), pixels(points), "pitch")
+
+    def test_symmetric_columns_leave_focal_length_unconstrained(self):
+        rows = np.arange(100, 650, 50)
+        source = np.column_stack((np.full_like(rows, 312), rows))
+        target = np.column_stack((np.full_like(rows, 712), rows))
+        with self.assertRaisesRegex(ValueError, "grid boundary"):
+            fit_axis_rotation(source, target, "yaw")

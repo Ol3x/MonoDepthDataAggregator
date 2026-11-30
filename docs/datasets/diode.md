@@ -53,3 +53,26 @@ Measured on the local extraction on 2026-11-30. Each row identifies the split, d
 | val / outdoor | 00022 / 00193 | 000_000 → 020_000 | yaw 20° | 109 | 150.88 | 32.15 |
 
 Neither hypothesis predicted any of these matches within two pixels. Pure pitch tests the vertical focal length and pure yaw tests the horizontal focal length under the assumed rotation and principal point. These six pairs cover four scans. Distinctive patches favor textured regions and some matches can be spurious. The filename angles and rotation axes still need independent confirmation. The measurements do not identify a unique camera calibration, a depth convention or a metric scale. DIODE metric publication remains gated.
+
+## Fitting single-axis rotations from RGB
+
+For one pair of crops, `--fit-rotation` uses the RGB matches above and assumes a rectilinear camera, a shared principal point at (512, 384) and a pure rotation about the selected axis. It searches active focal lengths from 256 through 4096 pixels in steps of four. For each focal length, it estimates rotation as the median change in bearing along the active coordinate, then scores that candidate by the median 2D pixel error over all matches. It rejects a solution indistinguishable from a grid endpoint. Pitch constrains only `fy`, and yaw only `fx`. The fit reads neither depth nor filename angles.
+
+From the checkout, fit the indoor training pair and apply its pitch estimate to a different outdoor validation scan:
+
+```bash
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors_100"
+val="$raw/val/val/outdoor/scene_00022/scan_00193/00022_00193_outdoor_000"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "${train}_000.png" "${train}_020.png" pitch --fit-rotation
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "${val}_000.png" "${val}_020.png" pitch 19.842612 --fy 1332 --rgb-matches
+```
+
+Measured on 2026-11-30. Both fits used train/indoors scene 00000 scan 00000. Both transfer checks used val/outdoor scene 00022 scan 00193 with the training parameters frozen. The source and target suffixes are given in the correspondence table above.
+
+| Axis | Indoor fitted focal (px) | Indoor fitted angle (°) | Indoor median error (px) | Indoor within 2 px | Outdoor median error (px) | Outdoor within 2 px |
+|---|---:|---:|---:|---:|---:|---:|
+| Pitch | 1332 | 19.842612 | 0.19 | 16/17 | 0.37 | 87/89 |
+| Yaw | 1852 | 14.579010 | 21.76 | 3/31 | 12.03 | 2/109 |
+
+Pitch transfer supports subpixel median registration for these textured corners. Focal length and angle trade off. For example, fitting the outdoor validation pitch pair itself gave 1316 px and 20.074187°, also with 87/89 within two pixels. The angle digits above allow replay of the grid score. Yaw has large residuals even on the training pair, leaving horizontal calibration unresolved. Crop-generation evidence or a more general rotation model checked across scans is still needed. This RGB-only experiment establishes neither the depth quantity nor metric scale.

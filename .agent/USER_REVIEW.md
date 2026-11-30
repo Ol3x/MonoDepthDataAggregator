@@ -1,5 +1,23 @@
 # Human Evaluation and Feedback
 
+## DIODE rotation fit — 2026-11-30
+
+The overlap tool can estimate the active focal length and pitch or yaw directly from two RGB crops. On a separate outdoor scan the indoor pitch estimate predicted 87/89 matched corners within two pixels. The indoor yaw estimate predicted 2/109. Calibration, depth interpretation and metric scale remain open.
+
+Optional reproduction from the repository root with the configured DIODE extraction:
+
+```bash
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors_100"
+val="$raw/val/val/outdoor/scene_00022/scan_00193/00022_00193_outdoor_000"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "${train}_000.png" "${train}_020.png" pitch --fit-rotation
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "${val}_000.png" "${val}_020.png" pitch 19.842612 --fy 1332 --rgb-matches
+```
+
+Expect 1332 px and 19.842612° on the indoor pair, then a 0.37 px median error on the outdoor pair. Both commands were exercised locally. The earlier request for the origin of the local intrinsics note remains open.
+
+Feedback:
+
 ## DIODE independent RGB correspondences — 2026-11-30
 
 The overlap diagnostic now scores a camera hypothesis against corners matched directly between two RGB crops. Both tested hypotheses missed the matched corners on the six pairs listed in the [DIODE measurements](../docs/datasets/diode.md#independent-rgb-correspondence-check). DIODE calibration and the origin of the local intrinsics note remain open.

@@ -97,6 +97,38 @@ def reprojection_errors(source, target, angle_deg, axis, fx, fy):
     return np.where(z > 0, np.hypot(u - target[:, 0], v - target[:, 1]), np.inf)
 
 
+def fit_axis_rotation(source, target, axis):
+    """Fit the active focal length and single-axis rotation on fixed RGB matches."""
+    if axis not in ("pitch", "yaw"):
+        raise ValueError("axis must be pitch or yaw")
+    index, center = (0, 512) if axis == "yaw" else (1, 384)
+    a = source[:, index] - center
+    b = target[:, index] - center
+    if np.median(b - a) == 0:
+        raise ValueError("No median displacement along the fitted rotation axis")
+
+    # For pure yaw or pitch, the angle in the active plane changes by a constant.
+    # The perpendicular focal length cancels from the target pixel prediction.
+    best_error = np.inf
+    best = None
+    endpoint_errors = []
+    for focal in range(256, 4097, 4):
+        angle = np.degrees(np.median(np.arctan2(b, focal) - np.arctan2(a, focal)))
+        errors = reprojection_errors(source, target, angle, axis, focal, focal)
+        median = np.median(errors)
+        if focal in (256, 4096):
+            endpoint_errors.append(median)
+        if median < best_error:
+            best_error = median
+            best = focal, angle, errors
+    # The same angle/focal tradeoff can explain correspondences confined to a
+    # symmetric pair of columns (or rows) at every focal length. Roundoff must
+    # not turn an indistinguishable endpoint into a fitted interior solution.
+    if best is None or np.isclose(best_error, min(endpoint_errors), rtol=1e-12, atol=1e-9):
+        raise ValueError("Cannot distinguish an interior fit from the focal grid boundary")
+    return best
+
+
 def compare(first, second, angle_deg, axis, fx=886.81, fy=927.06):
     """Test a specified single-axis rotation between views sharing a scanner center."""
     rgb_a, depth_a, mask_a = load_crop(first)
@@ -123,20 +155,35 @@ if __name__ == "__main__":
     parser.add_argument("first", type=Path)
     parser.add_argument("second", type=Path)
     parser.add_argument("axis", choices=("yaw", "pitch"))
-    parser.add_argument("angle", type=float, help="signed source-to-target ray rotation in degrees")
-    parser.add_argument("--fx", type=float, default=886.81)
-    parser.add_argument("--fy", type=float, default=927.06)
-    parser.add_argument("--rgb-matches", action="store_true",
-                        help="report pixel reprojection errors on independently matched RGB corners")
+    parser.add_argument("angle", type=float, nargs="?", help="signed source-to-target ray rotation in degrees")
+    parser.add_argument("--fx", type=float, help="horizontal focal length (default 886.81)")
+    parser.add_argument("--fy", type=float, help="vertical focal length (default 927.06)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--fit-rotation", action="store_true",
+                      help="estimate the active focal length and rotation using only RGB matches")
+    mode.add_argument("--rgb-matches", action="store_true",
+                      help="report pixel reprojection errors on independently matched RGB corners")
     args = parser.parse_args()
-    if args.rgb_matches:
+    if args.fit_rotation:
+        if any(value is not None for value in (args.angle, args.fx, args.fy)):
+            parser.error("--fit-rotation takes no angle or focal length")
+    elif args.angle is None:
+        parser.error("supply a rotation angle or use --fit-rotation")
+    fx = 886.81 if args.fx is None else args.fx
+    fy = 927.06 if args.fy is None else args.fy
+    if args.rgb_matches or args.fit_rotation:
         try:
             a, b = rgb_matches(args.first, args.second)
-            errors = reprojection_errors(a, b, args.angle, args.axis, args.fx, args.fy)
+            if args.fit_rotation:
+                focal, angle, errors = fit_axis_rotation(a, b, args.axis)
+                label = "fx" if args.axis == "yaw" else "fy"
+                print(f"{label}={focal} px, {args.axis}={angle:.6f} deg")
+            else:
+                errors = reprojection_errors(a, b, args.angle, args.axis, fx, fy)
         except (OSError, ValueError) as exc:
             parser.exit(1, f"RGB registration: {exc}\n")
         print(f"{len(a)} RGB matches, median error={np.median(errors):.2f} px, "
               f"within 2 px={np.count_nonzero(errors <= 2)}/{len(a)}")
         parser.exit()
-    count, rgb, radial, axial = compare(args.first, args.second, args.angle, args.axis, args.fx, args.fy)
+    count, rgb, radial, axial = compare(args.first, args.second, args.angle, args.axis, fx, fy)
     print(f"{count} pixels, RGB MAE={rgb:.2f}/255, median discrepancy: range={radial:.5f}, Z={axial:.5f}")

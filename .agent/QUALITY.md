@@ -1,5 +1,12 @@
 # Quality and verification ledger
 
+## DIODE rotation fit — 2026-11-30
+
+- Before editing, the three existing DIODE regression tests passed. The original indoor pitch depth comparison still returned 17,580 pixels, RGB MAE 13.97/255 and median discrepancies of 0.03722 (range) and 0.01550 (Z).
+- Exercised the real CLI for both axes on train/indoors and val/outdoor. Froze the indoor parameters for each transfer check. [Exact crop IDs, commands and error counts](../docs/datasets/diode.md#fitting-single-axis-rotations-from-rgb). An independent reviewer reproduced pitch transfer on val/outdoor and obtained 40/42 within two pixels on val/indoors. These results test matched RGB corners only.
+- Rotated synthetic 3D points with unequal focal lengths, projected them independently and injected two incorrect matches. The fit recovered both planted signed rotations. Independent review identified a symmetric-column fixture in which roundoff selected 260 px despite an exact focal/angle ambiguity. The regression now checks rejection when an endpoint is numerically indistinguishable from the best fit.
+- `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` ran 90 tests in the persistent environment. 88 passed, including packaging, and two opt-in Tk desktop tests were skipped. This change affects the command-line diagnostic only.
+
 ## DIODE independent RGB correspondences — 2026-11-30
 
 - Reproduced the previous indoor train baseline before editing. The original CLI still returned 17,580 discriminating pixels and RGB MAE 13.97/255 with the local note, and 6,750 and 6.60/255 with 1.4× focal lengths.

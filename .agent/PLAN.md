@@ -1,5 +1,9 @@
 # Living development plan
 
+## DIODE rotation fit — 2026-11-30
+
+A pure-pitch fit transferred across two scans. Pure yaw still leaves double-digit median pixel errors. Investigate crop generation or use a rotation model that permits coupled axes before drawing conclusions about horizontal calibration. Keep depth quantity and metric scale as separate publication gates.
+
 ## DIODE independent RGB correspondences — 2026-11-30
 
 Completed a fixed-correspondence comparison on four pitch and two yaw pairs. Neither candidate met two-pixel agreement. Before enabling a metric writer, establish release-specific crop generation or independently constrain rotation and calibration across multiple views, then test depth conventions and metric scale separately. [Measurements](../docs/datasets/diode.md#independent-rgb-correspondence-check)

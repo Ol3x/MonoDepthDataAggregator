@@ -1,5 +1,9 @@
 # Persistent development log
 
+## DIODE rotation fit — 2026-11-30
+
+Resumed from a clean tree at `8972634`. Extended the read-only overlap diagnostic to fit single-axis rotation and the active focal length from RGB. Verified pitch and yaw on one training pair per axis, then replayed each on a separate validation scan. [Method, measurements and reproduction](../docs/datasets/diode.md#fitting-single-axis-rotations-from-rgb). No conversion or dataset writes. Six configured raw roots were readable. RDR2's configured raw directory was absent, and the earlier device question remains open.
+
 ## DIODE independent RGB correspondences — 2026-11-30
 
 Resumed from a clean working tree at `72a72b0`. Added a read-only RGB matching mode to the existing overlap diagnostic and exercised it on indoor and outdoor crops. The previous overlap scores still reproduce. The smaller reprojection errors for the 1.4× focal lengths leave residuals on both axes. Preserve the publication gate and the existing request for the calibration note's provenance. Raw and standardized storage were read-only during this work. Six configured raw roots were readable. RDR2's configured raw root was absent and its intended device remains unconfirmed.
