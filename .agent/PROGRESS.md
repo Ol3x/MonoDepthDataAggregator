@@ -1,0 +1,182 @@
+# Persistent development log
+
+## Flat archive publication recovery — 2026-11-30
+
+- Started from clean `d9ec09c`. The existing frame 0 is the only published
+  Hypersim archive at the baseline. The request for frames 1 and 2 failed
+  at frame 1 with the nested mount error.
+- If interrupted, inspect the unstaged diff and rerun
+  `XDG_CACHE_HOME=/tmp/monodepth-process-cache micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v`.
+  To resume publication, confirm the same configured mount and rerun the
+  explicit list `1 2` using the README commands. The writer can reuse any
+  identical archive already linked. Preserve older archives and investigate
+  any conflict before proceeding. A partially written anonymous file is
+  reclaimed when the process exits.
+
+## Explicit Hypersim frame lists — 2026-11-30
+
+- Started from clean HEAD `88e3b66`. No new feedback or defects were recorded.
+  The desktop display was inaccessible in the sandbox. Chose a bounded
+  real-data improvement on the existing adapter.
+- The converter processes one camera's explicit frame list in order and stops
+  at the first failure. The ordinary single-frame and preview commands remain
+  available. Publication is atomic per frame, and retry reuses identical
+  archives. See QUALITY.md for the positive and negative tests.
+- Frames 0–2 of `ai_001_001/cam_00` passed the real read-only check.
+  Nested sandbox mounts in the configured Hypersim std directory blocked
+  publication. The existing archive inventory and inspected raw file
+  fingerprints stayed the same. Six configured raw roots were readable, and
+  RDR2 remained absent at its configured location. See USER_REVIEW.md.
+- If interrupted before the controller checkpoint, inspect the unstaged
+  diff and rerun `XDG_CACHE_HOME=/tmp/monodepth-process-cache micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v`.
+  For a future publication interrupted after writing a frame, retry the same
+  explicit list after fixing the failure. Keep an existing archive if the
+  writer reports a content conflict.
+- Resume with graphical curation when an interactive display is available.
+  Obtain a larger published sample set before measuring browsing scale.
+
+## Deterministic selection manifest — 2026-11-30
+
+- Added a read-only export and verification command. Two project files over
+  the same published Hypersim catalog produced one-sample and empty manifests.
+  The included archive checksum matched an independent full-file read, and
+  verification worked after removing the temporary project file.
+- Next, connect graphical preview and hierarchy selection. Establish
+  multi-frame browsing and manifest costs before introducing an index.
+
+## Project-scoped terminal curation — 2026-11-30
+
+- Added persistent dataset, hierarchy and exact sample rules to the terminal
+  browser. An actual Hypersim archive was selected and excluded across two
+  independent project files. No dataset writes were needed.
+- The persistent Micromamba environment was still available. Six raw roots
+  were readable. RDR2 remained absent and structured3D and irs unconfigured.
+- Next, build a reproducible manifest from a selected set and verify that
+  missing or changed archives are detected on reuse.
+
+## Published sample browsing — 2026-11-30
+
+- Added terminal listing by release and hierarchy prefix, plus preview by
+  source ID. Verified both against the existing published Hypersim frame.
+- Six configured raw roots were readable. RDR2 was absent. Used the
+  existing named Micromamba environment. The browser only read data.
+- Git staging failed because the Git directory is read-only. The next
+  milestone is project-scoped selection and persistence.
+
+## Published Hypersim sample and linked pixel probe — 2026-11-30
+
+- Confirmed the configured Hypersim std bind mount was writable. Published
+  `ai_001_001/cam_00/0`, retried idempotently and reopened the resulting ZIP.
+  Six configured raw roots were readable. RDR2 remains absent, and the two
+  unconfigured datasets still need local entries if acquired.
+- Added a linked RGB, range and cloud pixel probe. Verified it on the saved
+  frame in a TkAgg window and exercised signed rays and missing range with
+  a synthetic regression test. See QUALITY.md for geometry and GUI evidence.
+- The read-only Git mount blocks the local checkpoint. Resume with logical
+  hierarchy browsing over published archives.
+
+## Standalone Hypersim archive preview — 2026-11-30
+
+- Added a command to reopen a standardized archive independently of conversion.
+  Six configured raw roots were present. The RDR2 raw path remained absent.
+- Verified the reader and rendering with a real Hypersim frame in memory.
+  The configured Hypersim volume remains read-only, so publication is still
+  pending. The read-only Git mount prevents a local checkpoint.
+
+## 2026-11-30 — Hypersim calibration and persistent environment
+
+- Created the persistent named environment from `environment.yml` after
+  the approved retry resolved channel access. Existing environments were
+  preserved. Sandboxed Micromamba runs use a writable process cache in /tmp.
+- Added opt-in author calibration and exercised two additional local
+  frames, including one with unrendered pixels and one with lens shift.
+  See QUALITY.md for numeric checks. Publication remains blocked on the
+  configured read-only volume. RDR2 is still absent.
+
+## 2026-11-30 — First real Hypersim frame
+
+- Started from clean `8794b97` on `autonomous-development`. Prioritized the
+  user's real-data milestone. Six raw roots were readable. RDR2 remained
+  absent at its configured path.
+- Converted `ai_001_001/cam_00/0` in memory, round-tripped the sample archive,
+  and inspected and rotated its real RGB-colored cloud. The independent
+  camera matrix check measured 1.12 mm maximum point discrepancy at the
+  published range. See QUALITY.md and the Hypersim dataset page.
+- Reviewed the risk of accepting a finite placeholder position at an
+  unrendered pixel. Added explicit rejection until authoritative ray
+  calibration is integrated. The 55-test suite passed.
+- The actual publication command was blocked by the read-only configured
+  std mount. Resume with the README command from a writable context.
+  The Git mount is read-only. Changes are ready for the controller checkpoint.
+
+## Resume checkpoint
+- Removed the unused pinhole resize API and its five dedicated tests. The implementation remains in Git history. Reviewed the pending signed-ray validator and optional-intrinsics writer changes. The next gate is a bounded, read-only audit of Hypersim traceability and ray construction before any integration. The Git mount is read-only.
+- 2026-11-30 central-camera contract iteration started from clean HEAD `e9072fc` with 54 passing tests. If interrupted, inspect the unstaged edits and rerun `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` before resuming. The new round trips use temporary synthetic fixtures with automatic cleanup.
+- 2026-11-30 writer iteration began from clean HEAD `2f28987`. If interrupted before the new evidence entry, inspect `git status --short` and the unstaged writer and storage changes, then rerun `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_writer.py -v` before proceeding. Writer verification uses temporary fixtures only. An unlinked temporary archive is reclaimed when the writer exits. A visible archive from an interrupted publication can be checked by repeating the same write.
+- Branch `autonomous-development`, starting HEAD `3b4fe0b`. The worktree was clean at the start. There were no new answers or defects in USER_REVIEW.md. The controller owns the Git checkpoint.
+- Resume at the [storage preflight](../README.md#check-an-output-volume-on-linux) and its [evidence](QUALITY.md#2026-11-30-output-storage-preflight-evidence). Next exercise a bounded synthetic writer with confined child writes and recovery tests. If interrupted, inspect the unstaged diff and rerun the focused storage and packaging tests. This iteration creates no dataset state to recover.
+
+## 2026-11-30 — Output storage preflight
+
+- Added an installable read-only Linux API that uses the opened directory's mount ID to check independently confirmed mount values, including at stacked mount points. It rechecks configured raw roots, permissions and capacity before returning the resolved output path.
+- Review reproduced a same-mount ancestor redirection between resolution and open. The fix compares the kernel path of the opened directory with the resolved prefix. Retained the test. Callers still need to guard future filesystem writes throughout their lifetime.
+- All 42 tests passed in Micromamba, including the source-to-wheel packaging test. In a fresh environment the extracted archive passed the same suite under optimized Python. The installed API checked real Linux mount data and confirmed that missing output paths stay absent. Both configured NYU output roles rejected a deliberately mismatched expected mount. Data access was read-only.
+- Six configured raw roots were still readable. RDR2 remains absent with the expected device unconfirmed. No formatter, real-data geometry or visualization ran.
+
+## Previous checkpoint — spatial array validation
+
+- Branch `autonomous-development`, starting HEAD `ee101ab`. The initial worktree was clean. No new answers or reported defects were recorded in USER_REVIEW.md. The controller can checkpoint the reviewed changes directly from the worktree.
+- Resume with the [array validator example](../README.md#validate-a-sample) and [validation evidence](QUALITY.md#2026-11-30-spatial-array-validation-evidence). Next implement runtime storage checks using temporary fixtures before enabling any writer. The [NYU audit](../docs/datasets/nyu-depth-v2.md) still governs the labeled depth frame and pixel convention.
+
+## 2026-11-30 — Spatial array validation
+
+- Added `ds_utils.sample.validate_sample_arrays` for the shared RGB, metric range, ray and mask grids in the v1 sample draft. The analytic test projects a non-square set of points in an asymmetric camera and checks the float32 grid against the scalar reference.
+- Review found that checking a subclass's reported dtype before inspecting its underlying array could admit an invalid input. Reproduced the acceptance, fixed it and retained the test. Documented ray tolerance, provenance mask relationships and the limits of numerical validation.
+- Created the named environment in temporary Micromamba roots from the tracked specification, using cached conda-forge archives and cached NumPy wheels. All 30 tests passed on NumPy 1.26.4 and 2.2.6. On 2.2.6, all 30 also passed with optimized Python and from the extracted source archive. The installed validator passed the README example and rejected an invalid depth sentinel. See QUALITY.md for details.
+- Rechecked the configured storage roles. Six raw roots were readable, bounded NYU RGB and depth field reads succeeded, and RDR2's intended volume is still unresolved. Hypersim's output directories were absent in the current check. All dataset access was read-only.
+
+## Previous checkpoint — scalar packaging
+
+- Branch `autonomous-development`, starting HEAD `d9bdab7`. The controller had already checkpointed storage and geometry work in `6d4513d`. The working tree was clean at session start. The packaging changes are left unstaged for the controller.
+- A separate camera-convention update appeared in `AGENTS.md` during the session. It agrees with the existing sample contract and geometry tests. The file was preserved and is outside this packaging checkpoint.
+- Resume with [the environment and test instructions](../README.md#install-and-test). Review `git status --short` for interrupted work before making edits. There were no new answers or reported defects in USER_REVIEW.md.
+- Next verify an array-capable Mamba environment and add executable array and mask validation against the [v1 sample draft](../docs/sample-contract-v1.md) using synthetic fixtures. The [NYU audit](../docs/datasets/nyu-depth-v2.md) describes the evidence still needed before applying v1 geometry to its labeled depth fields. Keep actual output writes gated on runtime storage checks.
+
+## 2026-11-30 — Installable scalar geometry
+
+- Added the named Mamba environment, Python packaging metadata and a tested local install example. The alpha wheel exposes `ds_utils.geometry` with zero runtime dependencies. Its source archive includes the checkout configuration and documentation needed to rerun tests. Both artifacts exclude machine-specific settings and legacy formatter and viewer code.
+- The first source archive omitted `config.py` even though it carried its tests. Added an explicit source manifest and a regression test that builds a wheel from the archive. Temporary mutations demonstrated that the test detects a missing `config.py` and inclusion of a dummy `config_local.py`.
+- A direct channel solve failed on sandbox DNS. Used the installed Micromamba with a temporary root, cache and a local index of existing cached conda-forge archives. The named environment ran all 21 tests and the installed example. Default home registration and cache writes were blocked. No existing environments or dataset directories were modified.
+- Rechecked all configured storage roles and read one location from each of the three labeled NYU fields. Six raw roots were readable. RDR2 path and mount identity remain unresolved. No reference converter, GUI or real-data geometry ran. See QUALITY.md for commands and limits.
+
+## 2026-11-30 — Crop and resize calibration
+
+- Recovered and reran the 15 existing tests. Reviewed the unanswered NYU crop and RDR2 questions. No new feedback was recorded. Six configured raw roots were readable, and the RDR2 paths were still absent with their nearest existing directories on the root filesystem. Read one RGB/depth location from NYU again without writing to dataset storage.
+- Selected the scalar resize calibration task because the Python environment lacks NumPy for the planned array validator. Added separate horizontal and vertical scaling with the half-pixel convention. The documented API accepts `(height, width)` pairs and composes with crop calibration.
+- Review reproduced loss of the `-0.5` boundary coordinate at an extreme ratio. Evaluating the transform relative to the boundary fixed it. The method preserves the principal coordinate exactly on an unchanged axis. The regression and mutation results are in QUALITY.md.
+- The checkpoint remains in the working tree. The resize applies to calibration. Array sampling and real-data geometry still need validation before any adapter adopts it.
+
+## 2026-11-30 — Canonical pinhole geometry
+
+- Recovered and reran the nine storage tests before editing. Confirmed seven configured datasets, six readable raw roots, and the same unavailable RDR2 paths. The feedback log carried an unanswered RDR2 question and no reported defect.
+- Added a scalar, standard-library geometry reference and a draft v1 contract. It models zero-based pixel centers, Y-down camera coordinates, Z-to-range conversion, and crop offsets. The contract distinguishes source observations, geometry validity and filling. It adopts the reference scripts' normalized float32 RGB and metric range for the draft, with distinct mask fields and no minimum coverage requirement.
+- Analytic fixtures passed, including known off-axis 3D points, asymmetric calibration, a crop, and invalid input rejection under both ordinary and optimized Python. Temporary mutations showed the tests detect a half-pixel offset, using Z directly as range, and skipping the principal point shift. See QUALITY.md for commands and counts.
+- Reviewed the authors' NYU toolbox via mirrored source. Recorded the mismatch between rectification and RGB back-projection origins, the different toolbox and adapter crop bounds, and the depth-camera scalar stored by the projection routine. A limited read-only scan of three labeled frames confirmed differences between the paired fields even at observed locations. The draft now says explicitly that an observation mask carries no guarantee that the stored depth equals the source measurement. No dataset outputs were produced.
+- No Git checkpoint could be created because `.git` is mounted read-only. Tests, documentation and the worktree changes remain available for recovery.
+
+## 2026-11-30 — Storage configuration recovery
+
+- The transition to local `dataset_paths` dropped absolute-path and overlap checks. An isolated import reproduced acceptance of both relative output and an output nested below another dataset's raw root. The fix validates every role, resolves paths for overlap comparisons, and retains the configured paths for callers.
+- Review reproduced Python 3.14 accepting a symlink loop under non-strict resolution. Validation now uses strict resolution for existing paths and permits missing paths for unacquired data or future destinations. Tests cover symlink loops, aliases, non-directory ancestors, both nesting directions, each output role, and no directory creation.
+- Six configured raw roots were readable. Verified the NYU labeled file's HDF5 metadata and bounded reads without writing to any dataset. The formatter launch failed at `import h5py`. No supported converter or UI workflow ran.
+- Configuration validation checks paths at import time. Mount identity, writable destination, free-space checks, changed symlinks and bind-mount aliases remain release gates for a writer. Legacy formatter and preview scripts still require migration to the current configuration.
+
+## Iteration entry template
+### Date / task / commit
+- Objective and rationale:
+- Changes:
+- Verification commands and actual results:
+- Independent review findings and resolution:
+- Decisions and alternatives:
+- Unverified assumptions / blockers:
+- Next action:

@@ -1,0 +1,227 @@
+# Quality and verification ledger
+
+## Explicit Hypersim frame lists — 2026-11-30
+
+- The persistent Micromamba environment passed the 63-test baseline and all
+  66 final tests in normal and optimized Python with zero skips. Ran
+  `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v`
+  and inserted `-O` before `-m` for the second run. A small HDF5 fixture
+  used the public CLI entry point and real writer to test request order,
+  fail-fast behavior, argument validation before processing, native-grid
+  geometry, and retry preserving the earlier archive's inode and mtime.
+- The baseline CLI rejected a second frame. The changed CLI accepted
+  `python -m ds_utils.hypersim ai_001_001 cam_00 2 0 1 --check-only` and
+  reported all 786,432 pixels valid in each frame in that order. The list
+  `1 9999 2 --check-only` exited with status 1 at frame 9999 and left frame 2
+  unprocessed.
+- Reopened frame 0 from disk and round-tripped frames 1 and 2 in memory.
+  CRC, exact array equality and raw validity and depth comparisons passed.
+  Independently transformed the reconstructed points to released world axes
+  and compared camera-relative offsets in meters. Across all valid pixels
+  the maximum residuals for frames 0–2 were 2.105, 1.573 and 1.340 mm.
+  Reviewed Agg previews for frames 1 and 2. The study covers a single camera
+  and scene. The toy fixture and real data use the same adapter code.
+- Live publication with confirmed mount identity returned the nested mount
+  error on the first requested frame. Procfs identified protected nested
+  mounts under the configured output directory. The preflight and protection
+  remain in force. No new real archive was published. Existing output and
+  inspected raw fingerprints matched before and after. Tk could not connect
+  to either local X11 display, so this session exercised rendering in memory.
+
+## Deterministic selection manifest — 2026-11-30
+
+- The 63-test suite passed in the persistent Micromamba environment. Synthetic
+  tests exercised deterministic ordering, independent SHA-256 checks, changed
+  and missing inputs, and unreadable catalog entries.
+- Two exports from the real Hypersim inclusion project were byte-identical.
+  The exclusion project exported zero entries. The saved inclusion manifest
+  verified independently after the temporary source project was removed.
+- This run covered one published archive. Throughput at larger scale and
+  aggregation filters or transforms remain unmeasured.
+
+## Project-scoped terminal curation — 2026-11-30
+
+- Ran the named Micromamba environment's unittest discovery with 58 passing
+  baseline tests and 61 passing after the change. New tests cover selection
+  precedence, project isolation, interrupted replacement, corrupt state and
+  protected paths. The packaging test built the source archive and wheel
+  with the new terminal modules.
+- Ran the browser in fresh subprocesses against the published Hypersim frame.
+  Verified default exclusion, dataset selection, scene exclusion, exact sample
+  selection, clearing overrides and an independently excluded project. The
+  archive's inode, length and modification time were unchanged.
+- Selection was exercised through the terminal. No graphical selection or
+  aggregation check was performed in this iteration.
+
+## Published sample browsing — 2026-11-30
+
+- Ran `micromamba run -n monodepth-data-aggregator python -m unittest discover
+  -s tests -q`. All 58 tests passed, including metadata-only traversal and
+  diagnostics for damaged, unsupported and symlinked archive entries.
+- Listed the published Hypersim sample under `ai_001_001 / cam_00`. Opened
+  its exact source ID through the browse CLI and drew the four axes in a
+  TkAgg window, which closed on a test timer. This iteration did not
+  repeat the prior native mouse and keyboard interaction checks.
+- Directory scanning and sorting have only been exercised on a single
+  real archive. No large-catalog performance measurements were made.
+
+## Published Hypersim frame and pixel probe — 2026-11-30
+
+- The documented `python -m ds_utils.hypersim` publication command using
+  independently inspected mount fields wrote one 22,808,220-byte archive.
+  Repeating the command preserved the inode and modification time. ZIP CRC
+  checks and metadata comparison passed. Reopened arrays exactly matched
+  the in-memory adapter result at all 786,432 pixels.
+- Reprojected the saved range and rays with the released orientation and
+  compared the resulting metric offsets with the released position map and
+  camera center. Maximum Euclidean residual was 2.105 mm.
+- Opened the saved archive in a 1000 × 560 TkAgg window. Native Tk events
+  selected a range pixel, set its linked RGB and XYZ markers, cleared the
+  probe with Escape and rotated the cloud. Reviewed the rendered PNG and
+  verified the highlighted point remained visible over the cloud.
+- The named Micromamba environment passed the 56-test baseline and all
+  57 tests with the new probe, including under `python -O`. The new regression
+  covers a non-pinhole ray with negative Z and a pixel with missing range.
+  No curation or aggregation workflows exist to exercise in this preview.
+
+## Standalone archive preview evidence — 2026-11-30
+
+- The persistent `monodepth-data-aggregator` Micromamba environment passed all
+  56 tests before and after the change. The preview command displayed help and
+  exited with status 1 and a concise error for a non-ZIP input.
+- Loaded Hypersim `ai_001_001/cam_00/0` from the configured raw root. The
+  archive reader returned display arrays equal to the originals after an
+  in-memory ZIP round trip. A Matplotlib Agg draw rendered RGB, range and a
+  cloud containing 19,661 sampled points from 786,432 valid pixels. The new
+  command's interactive desktop session remains unverified.
+
+## 2026-11-30 Hypersim calibration evidence
+
+- `micromamba create --yes --file environment.yml` succeeded on the approved
+  retry. The persistent environment uses Python 3.10, NumPy 2.2.6, h5py
+  3.16.0 and Matplotlib 3.10.9. `micromamba run -n monodepth-data-aggregator
+  python -m unittest discover -s tests -q` passed 55 baseline and 56 final
+  tests with a writable process cache.
+- The check-only command passed on frame 0 of `ai_001_003/cam_00` and
+  `ai_007_005/cam_00` with two rows transcribed from the authors' camera
+  table. An independent matrix computation found maximum rendered-ray L2
+  differences of 0.0004643 and 0.0004168. All 35,345 invalid ranges in the
+  first frame were NaN and their directions agreed within 1e-7. Supplying
+  calibration for the fully rendered frame preserved its arrays and metadata.
+  Both archives round-tripped in memory and both figures rendered with Agg.
+- The six accessible datasets have configured raw, std and std_viz roots
+  on read-only mounts. The Hypersim std directory was empty. No dataset
+  files were written and no interactive UI check ran this iteration.
+
+Record observed evidence here. The first executed baseline is dated below.
+
+## Validation levels
+- Unverified: no supporting execution or convention audit.
+- Synthetic-tested: independently specified synthetic tests passed; not evidence of real dataset conventions.
+- Real-data checked: documented representative samples checked against source-backed expectations; record scope and limitations.
+- Regression-tested: relevant independent automated checks retained and passing. This complements rather than replaces the levels above.
+
+## Dataset ledger
+| Dataset/release | Convention sources | Synthetic checks | Real-data scope | Known limitations | Status |
+|---|---|---|---|---|---|
+| NYU Depth V2 (labeled) | [Release, toolbox projection audit and local field evidence](../docs/datasets/nyu-depth-v2.md) | Generic scalar geometry only | Headers, one RGB read and 108 paired raw and filled locations from three frames | Exact labeled depth frame, pixel origin, split, crop alignment and conversion pending | Adapter unverified |
+
+| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | Full RGB, range and geometry check on one frame | Publication blocked. Tilt-shift and unrendered pixels pending | Real-data checked, one frame |
+
+Add rows only for actual adapters or explicitly planned integrations. Link to detailed dataset documentation in `docs/datasets/` once created.
+
+## Check matrix
+| Area | Expected evidence | Current result |
+|---|---|---|
+| Install and imports | Clean environment command and result | Micromamba environments, source archive, wheel and installed geometry and sample imports verified. Legacy NYU formatter remains unsupported |
+| Geometry | Independent analytic fixtures, off-axis rays, crop/resize, reprojection | Scalar pinhole, crop and half-pixel resize calibration synthetic-tested. Array resampling and alignment pending |
+| Schema | Shape/dtype/range/units/mask validation and invalid-input tests | [v1 spatial array checks](../docs/sample-contract-v1.md#array-validation) synthetic-tested. Calibration correspondence, units and metadata need independent evidence |
+| Conversion | Determinism, duplicate handling, restart, errors and atomicity | Synthetic publication and retry checks passed. Real Hypersim archive round-tripped in memory |
+| Hierarchy | Stable source IDs and logical hierarchy preservation | Unknown |
+| Visualization | Actual executed UI/CLI workflows, alignment and screenshots where possible | Real Hypersim RGB, range and point cloud rendered. TkAgg mouse-drag rotation verified |
+| Curation | Selection persistence, override semantics and project isolation | Unknown |
+| Aggregation | Reproducible manifests, independent mixtures, missing-source detection | Unknown |
+| Security and privacy | Read-only inputs, safe paths and loading, no secret/data commits | Linux output preflight verifies an exact expected mount, resolved raw boundaries, permissions and free space. Synthetic bind fixtures and live read-only checks passed. Writer integration pending |
+| Performance | Recorded workload, environment, timings and memory | Unknown |
+| CI | Workflow execution result or explicitly local-only verification | Unknown |
+
+## 2026-11-30 evidence
+
+- `python -m unittest discover -v` before adding tests ran zero tests. A separate isolated import demonstrated both target validation failures against the starting working tree.
+- `python -m unittest discover -s tests -v` passed nine configuration tests. Temporary directory and symlink fixtures cover lexical and resolved overlap, missing destinations, invalid ancestors, no local configuration, and preservation of configured paths.
+- `python -I -S` with the repository on `sys.path` loaded all seven local entries, whose roles and `Path` values matched `config_local.py` after `expanduser()`. Six raw roots were readable. No raw or output directories were written.
+- The same isolated interpreter loaded and validated all nine example entries. `git diff --check` passed. `git add` failed because `.git/index.lock` could not be created on the read-only filesystem.
+- `h5dump -H` on selected labeled NYU datasets and a one-location hyperslab read of `/images`, `/depths` and `/rawDepths` succeeded. No geometry or visual alignment validation ran. See the [dataset inspection record](../docs/datasets/nyu-depth-v2.md).
+- `python -m format.nyuv2.format_nyuv2` stopped with `ModuleNotFoundError: No module named 'h5py'`. The reference also depends on absent `numpy` and imports an external geometry module. Conversion, visualization, curation and aggregation remain unverified.
+
+## 2026-11-30 geometry evidence
+
+- `python -m unittest discover -s tests -p test_geometry.py -v` initially failed to import the absent geometry module. After implementation, `python -m unittest discover -s tests -v` passed all 15 tests, including six analytic and invalid-input geometry tests. The independent numeric oracles include a 7 m range for the point `(2, 3, 6)` and known points on a `Z=12` plane in a non-square crop.
+- `python -O -m unittest discover -s tests -p test_geometry.py -v` passed six tests with runtime validation active. `python -I -S` imported the geometry module from the explicit repository path and returned `(0.0, 0.0, 1.0)` at the principal point without third-party packages. A temporary copy of the tests detected all three reviewed mutations to pixel-center, depth and crop equations via assertion failures.
+- Executed a binary `h5dump` read of both NYU depth arrays at HDF5 starts `{0,724,1448},41,45`, stride `1,100,75` and count `1,6,6`. Compared 108 locations using standard-library float unpacking. Filled values were all finite and positive. Thirteen zero raw values had positive filled depth. Of 95 finite positive raw entries, 51 differed from their filled values by more than 1 mm and four by more than 1 cm. This is a three-frame spot check of stored values. NYU metric geometry, reprojection alignment and conversion did not run.
+- Inspected toolbox source using the public mirror after the web reader could not unpack the official ZIP and the shell could not resolve the source host. Local RGB calibration values matched the reference script. The exact labeled MATLAB preparation path remains unverified. See the [NYU evidence and interpretation](../docs/datasets/nyu-depth-v2.md).
+- `git diff --check` and separate whitespace checks for all five untracked files passed. Staging the verified geometry files failed because the `.git` mount is read-only.
+
+## 2026-11-30 resize calibration evidence
+
+- Baseline `python -m unittest discover -s tests -v` passed the 15 recovered tests. The new resize tests initially failed because the method was absent. The first implementation then failed the boundary precision regression with `0.0` instead of `-0.5` at a `10**17` axis ratio.
+- Final `python -m unittest discover -s tests -v` passed 20 tests, and `python -O -m unittest discover -s tests -p test_geometry.py -v` passed all 11 geometry tests. The analytic fixture reconstructed `(2, 3, 6)` at a 7 m range after a crop and independently scaled horizontal and vertical axes. Tests also checked ray correspondence at fractional positions, singleton targets, unchanged axes and invalid shapes or extreme arithmetic.
+- The [human evaluation example](USER_REVIEW.md) printed `7.000 m` and `(2.0, 3.0, 6.0)`. An isolated `python -I -S` import with the repository on `sys.path` also resized a `(6, 8)` grid to `(3, 16)` and returned the expected calibration `(16.0, 3.0, 7.5, 1.0)`. Temporary mutations omitting the half-pixel shift, swapping axis scales and rounding the principal point each triggered a test assertion failure.
+- Read `/images` at `0,0,41,45` with count `1,3,1,1` and `/depths` and `/rawDepths` at `0,41,45` with count `1,1,1` using `h5dump -d … -s … -c …` on the configured NYU labeled file. All three hyperslabs were readable. This was a storage check. No real-data resize, alignment or conversion ran, and there were no dataset writes.
+- `git diff --check` and whitespace checks for all five untracked files passed. `findmnt -T .git -n -o OPTIONS` confirmed the read-only mount. The verified files remain in the worktree.
+
+## 2026-11-30 packaging evidence
+
+- Baseline `python -m unittest discover -s tests -v` passed all 20 existing tests before edits. Final `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` and its `python -O` counterpart passed all 21 tests each with zero skips on Linux x86-64 and Python 3.10.22. These commands used an explicit temporary Mamba root and writable process cache.
+- `micromamba create --file environment.yml` completed with Micromamba 2.9.0 using `--offline` and a local channel alias for the read-only conda-forge archives available in the local cache. A temporary flat index came from the cached packages' repodata records. The installed build tools were pip 26.2.1, setuptools 84.0.0 and wheel 0.48.0. A direct online dry run failed to resolve the conda-forge host. The home registry and default process cache were read-only, so validation used a temporary root and an explicit writable `XDG_CACHE_HOME`. The package set is described by the environment file rather than a cross-platform lock. The online solve, Mamba CLI variant and other platforms were not tested.
+- `python -m pip install --no-index --no-build-isolation --no-deps .` in the dedicated environment built and installed the alpha wheel from a temporary checkout. From outside the checkout, `python -I` confirmed the module came from that environment and the README example printed `7.000 m`. `python -m pip check` reported no broken requirements. The installed wheel shipped the MIT license and only the geometry module and its package initializer, with no declared runtime dependencies.
+- The initial source archive included `tests/test_config.py` without `config.py`. The [packaging regression](../tests/test_packaging.py) now builds the source archive and a wheel from it, checks source prerequisites, verifies the wheel modules and license, and uses dummy local-config and legacy-helper files to check exclusions. The test failed as intended when `config.py` was omitted and when the dummy local config was added to the manifest in temporary copies.
+- Extracted a fresh archive built from a temporary checkout and ran `python -m unittest discover -s tests` with the same Micromamba environment. All 21 tests passed. `git diff --check` and whitespace checks of the five added files passed.
+- Rechecked the nine dataset entries and all configured storage roles. Six configured raw roots were readable. The RDR2 paths were absent and their nearest existing ancestors were on the root filesystem. For the configured NYU labeled file, `h5dump -d … -s … -c …` successfully read one matching RGB and depth location from `/images`, `/depths` and `/rawDepths`. No dataset outputs were written. Array validation, full real-data convention checks, conversion and visualization did not run.
+
+## 2026-11-30 spatial array validation evidence
+
+- The 21-test baseline passed in the prior dedicated Micromamba environment. The new `test_sample.py` initially failed to import the missing validator. Review then reproduced acceptance of a uint8 array subclass reporting float32. Inspecting the underlying array's dtype fixed the regression.
+- In fresh Linux x86-64 Micromamba 2.9.0 environments with Python 3.10.22, `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` passed all 30 tests on NumPy 1.26.4 and 2.2.6, with zero skips. The `python -O` variant passed all 30 on 2.2.6. Environment creation used `micromamba create --no-rc --offline --channel-alias file://… --file environment.yml` with an existing local index of conda-forge archives, `PIP_NO_INDEX=1` and `PIP_FIND_LINKS` pointed at a cached NumPy wheel. The sandbox blocked home environment registration. The temporary Mamba roots and process caches were writable. Online resolution, other platforms and the full dependency version range were not tested.
+- The non-square 2 × 3 fixture uses known points on a 6 m axial plane and independent distances, including 7 m metric ranges. It checks scalar rays and reconstructs the expected points. Additional fixtures checked byte order, strided read-only inputs, zero valid coverage, conflicts between provenance masks, and rejection of malformed arrays. Four isolated mutations were each detected by assertion failures. They allowed zeros at missing pixels, allowed backward rays, skipped the unit-length check, and allowed simultaneous observed and filled flags.
+- Built the source archive in a temporary checkout and installed it with `python -m pip install --no-build-isolation --no-deps` in the 2.2.6 environment. `python -m pip check` passed. From outside the source checkout, the installed library ran the README sample successfully, rejected a zero missing-depth sentinel, and returned `7.000 m` for the scalar example. The first README example check exposed a missing here-document terminator, which was added before rerunning. All 30 tests passed from the extracted source archive.
+- Six configured raw directories were readable. The configured `std` and `std_viz` directories were absent, including Hypersim's. RDR2's roles were absent and their nearest existing ancestors were on the root filesystem. The NYU labeled file passed a read-only one-location `h5dump -d … -s … -c …` check for `/images`, `/depths` and `/rawDepths`. The validator was tested on synthetic arrays. Real-data conventions, conversion and visualization remain unverified.
+
+## 2026-11-30 output storage preflight evidence
+
+- Baseline `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` passed all 30 existing tests. After implementation, the same command passed all 42 tests, including 12 new storage tests, with zero skips on Linux x86-64. The fixtures cover a missing intended mount, wrong mount source and filesystem root, nested mounts, symlink and bind aliases, read-only status, permission denial, free inodes and available bytes. Bind cases use synthetic Linux mount tables with real temporary directory descriptors.
+- Review installed a real symlink to a raw directory at the last moment before opening a resolved output ancestor. The regression failed against the initial preflight and passed with a comparison between the resolved prefix and the opened descriptor path. The check is a snapshot. Future writers still need to constrain child paths and handle races and write-time errors.
+- Created a fresh named Micromamba 2.9.0 environment from `environment.yml` using a temporary writable root and process cache, an offline conda-forge index, and a cached NumPy 2.2.6 wheel. The default home registry could not be used under the sandbox. The environment used Python 3.10.22. In the extracted source archive, `micromamba run -n monodepth-data-aggregator python -O -m unittest discover -s tests -v` passed all 42 tests. The build regression verified source and wheel contents. Installing the archive and running `python -m pip check` succeeded.
+- From outside the checkout, `micromamba run -n monodepth-data-aggregator python -I` ran the installed preflight on temporary `std` and `std_viz` destinations on `/tmp`. Both stayed absent. The API rejected a missing mount, wrong source, raw-root overlap, a byte budget larger than the filesystem, and the existing read-only `/sys` volume. Mount values for these checks were inspected with `findmnt --mountpoint … --noheadings --nofsroot --output TARGET,SOURCE,FSROOT`. The README shell example also passed for both roles using a temporary configuration and the inspected mount values.
+- Both configured NYU output roles were passed to the preflight with a deliberately wrong mount. Both raised a mount mismatch and stayed absent. The discovery pass found six readable raw roots and the same absent RDR2 paths on the root-filesystem fallback. A one-location read with `h5dump -d … -s … -c …` succeeded for `/images`, `/depths` and `/rawDepths`. There were no dataset writes, successful checks of real output writability, real bind mounts created, or converter and UI runs.
+
+## Native-grid and central-camera evidence
+
+- The targeted geometry baseline passed 11 tests before removing five tests exclusive to the retired API. All 51 remaining tests passed in normal and optimized Python in the named Micromamba environment, created in temporary storage from cached conda-forge packages and NumPy 2.2.6. Tests cover signed and zero Z rays, a writer round trip without intrinsics, and preservation of the existing pinhole crop geometry. No real conversion or UI workflow ran.
+
+## Evidence record template
+- Date, commit or diff, scope and environment:
+- Command / workflow actually executed:
+- Result (pass/fail/skipped/not run), counts if relevant:
+- Independent oracle or source reference:
+- Artifact path or reproducible fixture:
+- Limitations and remaining risk:
+
+## Review gates
+Before marking a task complete, ensure requirements are satisfied, relevant tests actually ran, regressions are addressed, scientific assumptions are documented, unrelated user changes are preserved and limitations are stated. Report skipped checks separately. A failed gate returns the task to PLAN.md unless explicitly blocked. Never conflate a passing synthetic test suite with real-data validation.
+
+
+## 2026-11-30 Hypersim real-frame evidence
+
+- The named Micromamba environment passed `python -m unittest discover -s tests -q`
+  before and after changes, with 51 and 55 tests respectively.
+- `python -m ds_utils.hypersim ai_001_001 cam_00 0 --check-only` converted
+  786,432 valid pixels. The 22,808,220-byte v1 ZIP round-tripped in memory with
+  exact array equality. A separate half-pixel ray oracle used the authors'
+  published scene matrix. See the dataset page for point and range differences.
+- Inspected Agg RGB, depth and cloud rendering. Launched a TkAgg window at
+  1300 × 500 and verified that synthetic mouse drag changed the cloud view.
+  Hierarchy, selection and project isolation are still pending.
+- Tried the real publication command using the confirmed mount identity.
+  Storage preflight reported a read-only output mount. No dataset output
+  was written. The Git metadata mount is also read-only.

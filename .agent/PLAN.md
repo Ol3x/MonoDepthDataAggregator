@@ -1,0 +1,51 @@
+# Living development plan
+
+Status as of 2026-11-30. The baseline repository and configured storage were inspected. See QUALITY.md for executed checks and PROGRESS.md for the resume checkpoint.
+
+| Priority | Task | Exit evidence | Status |
+|---|---|---|---|
+| P0 | Repository and environment audit | Inventory modules, imports, existing scripts, tests, packaging, licenses, available data and workflows; preserve user changes | Initial audit recorded |
+| P0 | Establish baseline | Reproducible test command, synthetic fixtures, baseline results and clean-install path; record failures | Clean Micromamba install and synthetic tests verified for scalar geometry and spatial arrays. Conversion baseline pending |
+| P0 | Specify canonical geometry and data contract | Written conventions, source-backed decisions and independent analytic tests | Scalar geometry and v1 spatial array validation synthetic-tested. Metadata validation, calibration correspondence and serialization pending |
+| P0 | Validate NYUv2 reference behavior | Primary-source audit, synthetic HDF5 tests, real-data check if authorized and available | Projection audit and bounded real depth-field comparison complete. Labeled depth frame and pixel origin unresolved |
+| P0 | Reliable conversion and indexing | Stable source IDs, hierarchy mapping, crash/retry tests, no input mutation | Hypersim accepts explicit frame lists. Real check-only and synthetic publication and retry passed. Indexing pending |
+| P0 | First real frame | Convert, verify, publish and inspect one local frame | Complete for Hypersim `ai_001_001/cam_00/0`. Verified on disk and in TkAgg |
+| P1 | First complete vertical slice | Convert fixture, visualize, select, aggregate, reproduce manifest | Conversion, preview, project selection and manifest verification exercised on one local frame |
+| P1 | Interactive curation | Executed UI tests, independent project isolation, hierarchy and selection semantics | Terminal selection verified. Graphical integration needs access to an interactive display for verification |
+| P1 | Audit remaining existing adapters | Per-dataset evidence and validation status | Pending |
+| P1 | Public documentation and CI | Clean environment install, examples, documented limitations and passing checks | Pending |
+| P2 | Measure and improve scaling | Reproducible benchmarks and justified improvements | Pending |
+
+## Initial NYUv2 investigation leads (not confirmed defects)
+- Verify HDF5 axis ordering, RGB normalization, depth units, official calibration values, crop convention and meaning of rawDepths versus depths. Confirm the helper functions' ray and point definitions.
+- Test off-axis Z-to-range conversion independently and verify cropped rays correspond to the same original pixels as depth, RGB and validity masks.
+- Investigate whether separate output-file and processed-log writes can become inconsistent on interruption; test recovery. Check index-capacity exhaustion at the final write and ensure a committed sample cannot be reported as failed.
+- Check whether failed samples are permanently skipped, whether the next-index scan tolerates partial/corrupt directories, and whether source identifiers preserve original hierarchy when relevant metadata is available.
+- Check import dependencies outside the repository and whether an external projective_geometry module prevents standalone installation.
+
+## Sample resolution
+
+Standardization, storage, curation and aggregation preserve source pixel spacing.
+Do not resize sample arrays. Display-only scaling is deferred for consideration
+in a later visualization milestone.
+
+## Active iteration
+The [Hypersim workflow](../README.md#convert-and-inspect-one-hypersim-frame)
+now publishes, reopens and previews one real frame on the configured volume.
+The preview supports a linked pixel probe. In-memory validation also covers
+one lens-shift frame and one frame with calibrated directions at unrendered
+pixels. NYU output remains gated on the labeled depth convention.
+
+The terminal browser now lists published archives by stored release,
+scene and camera and opens an exact source ID in the preview. Independent project files drive terminal selection and deterministic manifests.
+Manifest verification detects missing and changed archive bytes. Next, connect
+selection to graphical preview and hierarchy navigation, then reassess catalog
+scaling with multi-frame evidence.
+
+The current Hypersim converter accepts a bounded list of explicit frames in
+one scene and camera. Two additional local frames round-tripped in memory.
+The current sandbox adds nested mounts under the configured std directory, so
+the writer refused live publication. The published catalog still has one frame.
+
+## Blockers / decisions
+Fresh Micromamba environments used cached conda-forge packages and NumPy wheels. Online dependency resolution remains unverified here. The preflight requires Linux procfs and caller-confirmed mount identity. It reports a snapshot. Live mount changes, quota and write failures must be handled by the writer. The NYU reference script requires h5py and an external projective geometry helper. The toolbox projects points into the RGB frame while storing depth-camera scalar values, and the labeled file's exact preparation path remains open. The toolbox also uses different pixel origins in its back-projection and rectification routines. Inspect independent labeled-release evidence before connecting a metric NYU writer. Legacy writers still reference the former `data_processing` namespace and configuration names. See USER_REVIEW.md for storage and environment blockers.

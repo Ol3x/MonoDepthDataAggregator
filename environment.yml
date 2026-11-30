@@ -1,0 +1,14 @@
+name: monodepth-data-aggregator
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.10
+  - pip
+  - setuptools>=77
+  - wheel
+  - tk
+  - pip:
+      - numpy>=1.26
+      - h5py>=3.12
+      - matplotlib>=3.8

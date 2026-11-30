@@ -1,0 +1,332 @@
+# Human Evaluation and Feedback
+
+## Check or convert a short Hypersim frame list — 2026-11-30
+
+From the checkout, run this optional read-only check in the existing project
+environment.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.hypersim ai_001_001 cam_00 2 0 1 --check-only
+```
+
+Expect three lines in the requested order `0002`, `0000`, `0001`, each
+reporting a 1024 × 768 frame with 786,432 valid pixels. Publication uses
+the same frame list and confirmed mount values as in the README. An error
+reports the frame and stops the list. A retry preserves identical archives.
+This session verified real conversion and renders in memory. Nested sandbox
+mounts blocked publication at the configured Hypersim `std` directory, and
+the display was inaccessible. The existing frame 0 archive is still
+available. [Hypersim frame list commands](../README.md#convert-a-short-hypersim-frame-list)
+
+For future curation, do you usually have frame IDs in hand, or would you
+start by stepping through a camera sequence? The existing feedback section
+accepts answers and defect reports.
+
+## Export a selection manifest — 2026-11-30
+
+Follow [Export and verify a selected sample manifest](../README.md#export-and-verify-a-selected-sample-manifest)
+after the curation example. The JSON should list the published Hypersim frame
+and verification should report one archive. An excluded frame produces an
+empty list. The manifest command hashes whole selected archives. On larger
+projects this requires a full read of each selected ZIP. Feedback can go in
+the existing section below.
+
+## Save a curation project — 2026-11-30
+
+Run the three commands in [Save choices in a curation project](../README.md#save-choices-in-a-curation-project).
+Expect `[ ]` beside the sample after excluding its scene. Repeat the scene
+command with `--clear`, then list again. Expect `[x]`. A different project
+filename starts with `[ ]`. Selection is available through the terminal on
+Linux. Export and graphical selection are pending. Record any friction with
+the commands or selection precedence in the feedback section below.
+
+## Browse published samples — 2026-11-30
+
+Run the two commands in [Browse published samples](../README.md#browse-published-samples)
+from the checkout. The first should show the release, scene and camera above
+the frame's source ID. The second should open RGB, range and a rotatable
+point cloud for that frame. If the first command returns no matches, check
+the configured Hypersim std directory for the published archive. The
+browser scans metadata on each invocation. Record feedback in the existing
+section below. Previous acquisition questions remain open.
+
+This file is maintained jointly by the development agent and the user.
+
+## Latest development session
+
+### Inspect the published Hypersim frame — 2026-11-30
+
+The first frame of `ai_001_001/cam_00` is saved under the configured Hypersim
+`std` directory. From the checkout, reopen it with the following commands.
+
+```bash
+std=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["hypersim"]["std"])')
+archive="$std/b7d4e0958fc9a89dadfaed6591c4898139ea01d785af16e65b0f978a83d69d7b.zip"
+micromamba run -n monodepth-data-aggregator python -m ds_utils.preview "$archive"
+```
+
+Expect aligned RGB and range views for a 1024 × 768 frame. Click either
+image to display the same source pixel in both and highlight its 3D point.
+Press Escape to clear the probe. Drag the cloud to rotate it. An interactive
+Matplotlib backend is required. Use the toolbar zoom to target individual
+pixels at reduced display sizes. The RDR2 mount and acquisition questions
+remain open. Record preview feedback in the existing feedback section.
+
+### Reopen a standardized archive — 2026-11-30
+
+Set `archive` to an existing standardized ZIP path and run from the checkout:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.preview "$archive"
+```
+
+With an interactive desktop backend, expect aligned RGB and range views and
+a rotatable point cloud. Corrupt ZIP files produce an error with the path.
+The configured Hypersim output volume remains read-only. The real-frame
+round trip was checked in memory and rendered with Agg. Record any viewer
+defects in the feedback section below.
+
+### Hypersim frames with missing geometry — 2026-11-30
+
+The persistent `monodepth-data-aggregator` environment is installed. Save
+the [authors' camera parameter CSV](https://github.com/apple-aiml-research/ml-hypersim/blob/main/contrib/mikeroberts3000/metadata_camera_parameters.csv)
+locally and set `camera_csv` to its path. From the checkout run:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.hypersim ai_001_003 cam_00 0 \
+    --camera-parameters "$camera_csv" --check-only --preview
+```
+
+Expect 751,087 valid pixels out of 786,432. Unrendered pixels have calibrated
+directions and appear as missing range. In the sandbox, set
+`XDG_CACHE_HOME=/tmp/monodepth-process-cache` for Micromamba's run lock.
+Actual publication still requires a session with write access to the
+configured Hypersim std mount. The RDR2 acquisition and mount questions
+below remain open. Feedback can be recorded in the existing feedback section.
+
+### Hypersim single-frame workflow — 2026-11-30
+
+From the checkout, with the project environment and dependencies installed:
+
+```bash
+mamba run -n monodepth-data-aggregator python -m ds_utils.hypersim ai_001_001 cam_00 0 --check-only --preview
+```
+
+Expect a 1024 × 768 frame with 786,432 valid pixels and three views.
+Drag the point cloud to rotate it. The metric range map and RGB share image
+axes. Interactive preview needs a desktop Matplotlib backend. Use the
+[publication command in the README](../README.md#convert-and-inspect-one-hypersim-frame)
+from a session where the intended Hypersim `std` mount is writable. Both
+`std` and `std_viz` were present but read-only in this session. No dataset
+paths were changed. The viewer renders in memory. Missing directions at
+unrendered pixels are reported explicitly. Validation covered one frame.
+
+Feedback for this workflow may be recorded below under **User feedback**.
+
+## Urgent development priority
+
+Development has become excessively focused on infrastructure and synthetic tests without producing usable standardized samples.
+
+The immediate objective is to:
+
+1. Select one locally available dataset.
+2. Successfully convert at least one real sample into the general central camera representation.
+3. Save it in the configured standardized output directory.
+4. Visualize its RGB image, depth map and reconstructed point cloud.
+5. Verify the geometric correctness of the result.
+6. Provide a simple command allowing the user to reproduce and inspect the result.
+
+Prioritize this end-to-end milestone over additional infrastructure development. Address missing functionality and dependencies as they become necessary for achieving this objective.
+
+### High-priority architectural correction — user feedback
+
+The current development is excessively centered on pinhole camera intrinsics, including in geometry utilities, tests and documentation. This contradicts the intended geometric generality of the project.
+
+The framework must adopt a general central camera representation based on arbitrary per-pixel unit ray directions originating from a common camera center.
+
+Prioritize the following:
+
+- Audit all existing code, tests, documentation and sample specifications for unnecessary pinhole assumptions.
+- Refactor general-purpose geometric operations around ray maps.
+- Clearly separate general central camera geometry from pinhole-specific utilities.
+- Develop comprehensive tests using non-pinhole central camera ray maps.
+- Investigate Hypersim's camera model using primary sources and available local dataset files.
+- Correct the development roadmap to reflect this architectural requirement.
+
+Do not proceed with additional dataset integrations until the core representation is demonstrably projection-model-independent within the class of central cameras.
+
+Existing pinhole utilities may be retained where scientifically correct and useful, but they must not dictate the framework's architecture.
+
+This correction takes priority over the existing development backlog.
+
+## Native-grid and central-camera checkpoint
+
+The unused pinhole resize method was removed. A synthetic archive preserves per-pixel rays with signed Z and works without pinhole intrinsics. With the project environment installed, run `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` and expect 51 passes. This checks synthetic samples only. Six configured raw roots were readable, and RDR2 was absent at its configured path. Existing acquisition instructions and open questions below still apply.
+
+## Previous development session
+
+2026-11-30 — The Linux output preflight now checks that `std` or `std_viz`
+would land on the intended device, outside every configured raw tree, with
+write permission and enough available space. It leaves absent destinations
+absent. All 42 tests passed, and the installed API was exercised on live
+writable and read-only mounts.
+
+Optional reproduction from the repository root with the project environment
+already created.
+
+```bash
+mamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_storage.py -v
+```
+
+Expect 12 passing tests on Linux. To inspect an actual destination, use the exact
+`findmnt` and Python commands in [Check an output volume on Linux](../README.md#check-an-output-volume-on-linux).
+First identify the intended volume, then fill in its confirmed mount values and
+run the example from the checkout. Repeat with `std_viz` and its intended volume
+if that role is on a different filesystem. The example prints the verified
+destination or explains the first failed check.
+
+The preflight covers the current Linux mount namespace and space at the time
+of the check. Writer integration, quota and write-time failures remain pending.
+Environment creation used cached packages and a temporary Micromamba root
+because the default home registration is blocked in the sandbox. No new feedback
+questions this session. The existing NYU crop and RDR2 questions remain open.
+
+## Previous development session — spatial array validation
+
+2026-11-30 — The library now checks the v1 spatial arrays for common shape,
+dtype, valid RGB, positive finite metric range at valid pixels, and finite
+forward unit rays. It also checks that an observed pixel cannot be marked
+filled when both provenance masks are supplied. The installed example and all
+30 tests passed in local Micromamba environments.
+
+Optional manual check from the repository root. Create the environment first
+only if it is missing. The install command also brings NumPy into an existing
+project environment.
+
+```bash
+mamba env create --file environment.yml
+mamba run -n monodepth-data-aggregator python -m pip install --no-build-isolation .
+mamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_sample.py -v
+```
+
+Expect nine passing tests. Run the shell block in
+[Validate a sample](../README.md#validate-a-sample) to see
+`Sample arrays are valid`. Replacing `np.nan` with `0` in that block should
+raise a `ValueError` for `range_m`. With Micromamba, use `micromamba create`
+and `micromamba run`.
+
+The checks cover in-memory numeric arrays. Metric scale, camera calibration,
+alignment and provenance metadata require separate verification. The sandbox
+blocked home environment registration. Testing used temporary Micromamba
+roots and cached packages and wheels. No new feedback questions this session.
+
+## Previous development session — scalar packaging
+
+2026-11-30 — The scalar pinhole geometry API can now be installed and used
+outside the source checkout. The new Mamba environment includes the tools for
+building and testing it. I verified the install, the example below and all 21
+tests in a fresh Micromamba environment using cached conda-forge packages.
+
+Optional manual check from the repository root. The first command is needed
+only when creating the environment. The example runs from a temporary working
+directory so it imports the installed library.
+
+```bash
+mamba env create --file environment.yml
+mamba run -n monodepth-data-aggregator python -m pip install --no-build-isolation --no-deps .
+mamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v
+example_dir=$(mktemp -d)
+(
+    cd "$example_dir" &&
+    mamba run -n monodepth-data-aggregator python -I -c 'from ds_utils.geometry import PinholeIntrinsics; print(f"{PinholeIntrinsics(9, 4, 1.5, 0.5).range_from_z(4.5, 2.5, 6):.3f} m")'
+)
+rmdir "$example_dir"
+```
+
+Expect 21 passing tests and `7.000 m`. With Micromamba, use `micromamba create`
+and `micromamba run` in the same commands. The checkout's local storage
+configuration stays outside the package. Dataset conversion and the legacy
+viewers still need additional dependencies and validation. The sandbox could
+neither resolve conda-forge nor write the default home registration/cache files,
+so this session used a temporary Micromamba root and cached packages. NumPy and
+h5py were absent from that cache. No new feedback questions for this iteration.
+
+## Previous development session — resize calibration
+
+2026-11-30 — Added resize calibration for rectified pinhole images. Scaling width and height independently preserves the ray at corresponding positions, including when resizing a crop. The [sample contract](../docs/sample-contract-v1.md#resize-calibration) defines how the pixel grids correspond.
+
+For an optional manual check, run this from the repository root with Python 3.10 or later.
+
+```bash
+python - <<'PY'
+from ds_utils.geometry import PinholeIntrinsics
+
+camera = PinholeIntrinsics(fx=9, fy=2, cx=4.5, cy=2.25)
+target = camera.cropped(left=3, top=2).resized(
+    source_shape=(4, 8), target_shape=(8, 4)
+)
+distance = target.range_from_z(col=2, row=3, z=6)
+point = tuple(round(distance * component, 3) for component in target.ray(2, 3))
+print(f"{distance:.3f} m")
+print(point)
+PY
+```
+
+Expect `7.000 m` and `(2.0, 3.0, 6.0)`. The example uses synthetic coordinates. Resampling images, depth and masks and checking their real-data alignment are still pending. No new feedback questions for this iteration.
+
+## Previous development session — canonical pinhole geometry
+
+2026-11-30 — Added a [draft sample contract](../docs/sample-contract-v1.md) and a tested pinhole reference for pixel-center rays, metric range and crop calibration. The [NYU audit](../docs/datasets/nyu-depth-v2.md) documents why labeled depth conversion needs further convention checks and reports a read-only raw-versus-filled depth comparison from three frames.
+
+To reproduce the synthetic example, run this from the repository root with Python 3.10 or later.
+
+```bash
+python - <<'PY'
+from ds_utils.geometry import PinholeIntrinsics
+
+camera = PinholeIntrinsics(fx=9, fy=4, cx=1.5, cy=0.5)
+print(f"{camera.range_from_z(col=4.5, row=2.5, z=6):.3f} m")
+print(camera.cropped(left=2, top=1).ray(2.5, 1.5) == camera.ray(4.5, 2.5))
+PY
+```
+
+Expect `7.000 m` and `True`. This example uses synthetic coordinates and requires no local datasets. Array validation, NYU conversion and visualization are pending. The previously reported storage availability is unchanged.
+
+If you remember how the reference NYU crop `[45:471, 41:601]` was chosen, please record the source or intended region below. The authors' toolbox uses those numbers as one-based inclusive bounds.
+
+## Previous development session — storage configuration
+
+2026-11-30 — Storage configuration recovery and read-only NYU labeled file inspection.
+
+## Improvements to evaluate
+
+Configuration loading now rejects relative paths and standardized or preview destinations that overlap any configured raw dataset, including through symlinks. The seven existing local entries loaded with their original path values. The [NYU Depth V2 page](../docs/datasets/nyu-depth-v2.md) records the labeled file layout and the remaining geometry questions.
+
+## Manual testing instructions
+
+Optional reproduction from the repository root, after configuring `config_local.py` if needed:
+
+```bash
+python -m unittest discover -s tests -v
+python -c 'import config; print(*config.dataset_paths, sep="\n")'
+```
+
+Expect the suite to pass, including nine configuration tests, and one line per configured dataset. The test fixtures create temporary paths and exercise overlap checks without editing local configuration or dataset storage. Runtime mount, write permission and free-space checks remain pending. The reference NYU formatter requires additional dependencies and migration before it can be used.
+
+## Questions for the user
+
+1. Which device is intended to hold the configured `rdr2` data, and which dataset release should the project expect there? The current session could establish neither from the accessible files.
+
+## User feedback
+
+Write answers, bug reports, observations and feature requests here.
+
+## Unresolved issues
+
+- **RDR2.** The configured `raw`, `std` and `std_viz` directories were absent, and their nearest existing ancestors were on the root filesystem. The intended dataset volume could not be confirmed. If the data is already acquired, reconnect and mount its intended device using your normal procedure. Then run `python -c 'from config import dataset_paths; print(dataset_paths["rdr2"]["raw"].is_dir())'` from the repository root. A readable raw directory should produce `True`. If the device is mounted and this still returns `False`, compare the directory with the `raw` entry in `config_local.py`. A verified release is needed before providing acquisition instructions.
+- **structured3D and irs.** No entries in `config_local.py`. If already acquired, add `raw`, `std` and `std_viz` absolute paths using `config_local.example.py` as a guide. Point `raw` to the existing dataset root.
+- **Other configured datasets.** The latest 2026-11-30 check found readable raw directories and existing `std` and `std_viz` directories for Hypersim, WMGStereo, iBims-1, NYU-Depth-V2, HAMMER and DIODE. Hypersim's configured output contained the existing frame 0 archive. The current sandbox adds nested mounts under the Hypersim output directory, which the writer's preflight rejects.
+
+## Resolved feedback
+
+None recorded yet.
