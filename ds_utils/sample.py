@@ -57,8 +57,8 @@ def validate_sample_arrays(
             "range_m must be positive and finite where geometry_valid is true, and NaN elsewhere"
         )
 
-    if not np.isfinite(rays).all() or np.any(rays[..., 2] <= 0):
-        raise ValueError("rays must be finite with a positive Z component")
+    if not np.isfinite(rays).all():
+        raise ValueError("rays must be finite")
     # Accumulate in float64 so even the square of a malformed float32 ray is finite.
     lengths = np.sqrt(np.einsum("...i,...i->...", rays, rays, dtype=np.float64))
     if np.any(np.abs(lengths - 1.0) > 1e-6):

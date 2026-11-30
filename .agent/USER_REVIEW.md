@@ -4,6 +4,21 @@ This file is maintained jointly by the development agent and the user.
 
 ## Latest development session
 
+## Urgent development priority
+
+Development has become excessively focused on infrastructure and synthetic tests without producing usable standardized samples.
+
+The immediate objective is to:
+
+1. Select one locally available dataset.
+2. Successfully convert at least one real sample into the general central camera representation.
+3. Save it in the configured standardized output directory.
+4. Visualize its RGB image, depth map and reconstructed point cloud.
+5. Verify the geometric correctness of the result.
+6. Provide a simple command allowing the user to reproduce and inspect the result.
+
+Prioritize this end-to-end milestone over additional infrastructure development. Address missing functionality and dependencies as they become necessary for achieving this objective.
+
 ### High-priority architectural correction — user feedback
 
 The current development is excessively centered on pinhole camera intrinsics, including in geometry utilities, tests and documentation. This contradicts the intended geometric generality of the project.
@@ -24,6 +39,10 @@ Do not proceed with additional dataset integrations until the core representatio
 Existing pinhole utilities may be retained where scientifically correct and useful, but they must not dictate the framework's architecture.
 
 This correction takes priority over the existing development backlog.
+
+## Native-grid and central-camera checkpoint
+
+The unused pinhole resize method was removed. A synthetic archive preserves per-pixel rays with signed Z and works without pinhole intrinsics. With the project environment installed, run `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` and expect 51 passes. This checks synthetic samples only. Six configured raw roots were readable, and RDR2 was absent at its configured path. Existing acquisition instructions and open questions below still apply.
 
 ## Previous development session
 

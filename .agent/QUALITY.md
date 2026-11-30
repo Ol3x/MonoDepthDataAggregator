@@ -80,6 +80,10 @@ Add rows only for actual adapters or explicitly planned integrations. Link to de
 - From outside the checkout, `micromamba run -n monodepth-data-aggregator python -I` ran the installed preflight on temporary `std` and `std_viz` destinations on `/tmp`. Both stayed absent. The API rejected a missing mount, wrong source, raw-root overlap, a byte budget larger than the filesystem, and the existing read-only `/sys` volume. Mount values for these checks were inspected with `findmnt --mountpoint … --noheadings --nofsroot --output TARGET,SOURCE,FSROOT`. The README shell example also passed for both roles using a temporary configuration and the inspected mount values.
 - Both configured NYU output roles were passed to the preflight with a deliberately wrong mount. Both raised a mount mismatch and stayed absent. The discovery pass found six readable raw roots and the same absent RDR2 paths on the root-filesystem fallback. A one-location read with `h5dump -d … -s … -c …` succeeded for `/images`, `/depths` and `/rawDepths`. There were no dataset writes, successful checks of real output writability, real bind mounts created, or converter and UI runs.
 
+## Native-grid and central-camera evidence
+
+- The targeted geometry baseline passed 11 tests before removing five tests exclusive to the retired API. All 51 remaining tests passed in normal and optimized Python in the named Micromamba environment, created in temporary storage from cached conda-forge packages and NumPy 2.2.6. Tests cover signed and zero Z rays, a writer round trip without intrinsics, and preservation of the existing pinhole crop geometry. No real conversion or UI workflow ran.
+
 ## Evidence record template
 - Date, commit or diff, scope and environment:
 - Command / workflow actually executed:

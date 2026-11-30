@@ -6,7 +6,7 @@ Status as of 2026-11-30. The baseline repository and configured storage were ins
 |---|---|---|---|
 | P0 | Repository and environment audit | Inventory modules, imports, existing scripts, tests, packaging, licenses, available data and workflows; preserve user changes | Initial audit recorded |
 | P0 | Establish baseline | Reproducible test command, synthetic fixtures, baseline results and clean-install path; record failures | Clean Micromamba install and synthetic tests verified for scalar geometry and spatial arrays. Conversion baseline pending |
-| P0 | Specify canonical geometry and data contract | Written conventions, source-backed decisions and independent analytic tests | Scalar geometry and v1 spatial array validation synthetic-tested. Metadata validation, calibration correspondence, array resampling and serialization pending |
+| P0 | Specify canonical geometry and data contract | Written conventions, source-backed decisions and independent analytic tests | Scalar geometry and v1 spatial array validation synthetic-tested. Metadata validation, calibration correspondence and serialization pending |
 | P0 | Validate NYUv2 reference behavior | Primary-source audit, synthetic HDF5 tests, real-data check if authorized and available | Projection audit and bounded real depth-field comparison complete. Labeled depth frame and pixel origin unresolved |
 | P0 | Reliable conversion and indexing | Stable source IDs, hierarchy mapping, crash/retry tests, no input mutation | Linux output preflight tested. Writer, hierarchy and indexing pending |
 | P1 | First complete vertical slice | Convert fixture, visualize, select, aggregate, reproduce manifest | Pending |
@@ -21,6 +21,12 @@ Status as of 2026-11-30. The baseline repository and configured storage were ins
 - Investigate whether separate output-file and processed-log writes can become inconsistent on interruption; test recovery. Check index-capacity exhaustion at the final write and ensure a committed sample cannot be reported as failed.
 - Check whether failed samples are permanently skipped, whether the next-index scan tolerates partial/corrupt directories, and whether source identifiers preserve original hierarchy when relevant metadata is available.
 - Check import dependencies outside the repository and whether an external projective_geometry module prevents standalone installation.
+
+## Sample resolution
+
+Standardization, storage, curation and aggregation preserve source pixel spacing.
+Do not resize sample arrays. Display-only scaling is deferred for consideration
+in a later visualization milestone.
 
 ## Active iteration
 The [installable library](../README.md) validates the spatial fields from the [v1 sample draft](../docs/sample-contract-v1.md). The [Linux output preflight](../README.md#check-an-output-volume-on-linux) now verifies known mounts, resolved raw-root boundaries, permissions and space without creating output. Next build a bounded synthetic writer path with stable source identity and retry tests. Integrate the preflight before any filesystem changes and keep child writes confined to the verified directory. Real NYU writing remains gated on the labeled depth convention.

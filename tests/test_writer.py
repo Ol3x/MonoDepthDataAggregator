@@ -113,6 +113,30 @@ class SampleWriterTests(unittest.TestCase):
         self.assertTrue(np.isnan(point_map[1, 0]).all())
         self.assertEqual(self.source.read_bytes(), b"synthetic source")
 
+    def test_round_trip_without_intrinsics_preserves_non_pinhole_rays(self):
+        metadata = self.metadata.copy()
+        del metadata["intrinsics"]
+        metadata["preprocessing"] = {}
+        rays = np.array(
+            [[[0, 0, -1], [0, 1, 0]], [[0.8, 0, -0.6], [0, 0, 1]]],
+            dtype=np.float32,
+        )
+        ranges = np.array([[2, 3], [np.nan, 4]], dtype=np.float32)
+        options = {"metadata": metadata, "rays": rays, "range_m": ranges}
+        path = self.write(**options)
+        self.assertEqual(path.name, _EXPECTED_FILENAME)
+        self.assertEqual(self.write(**options), path)
+        with ZipFile(path) as archive:
+            self.assertEqual(json.loads(archive.read("metadata.json")), metadata | {"schema_version": 1})
+            decoded_rays = np.load(io.BytesIO(archive.read("rays.npy")), allow_pickle=False)
+            decoded_ranges = np.load(io.BytesIO(archive.read("range_m.npy")), allow_pickle=False)
+            valid = np.load(io.BytesIO(archive.read("geometry_valid.npy")), allow_pickle=False)
+        np.testing.assert_array_equal(decoded_rays, rays)
+        np.testing.assert_array_equal(valid, self.arrays["geometry_valid"])
+        points = decoded_ranges[..., None] * decoded_rays
+        np.testing.assert_array_equal(points[valid], [[0, 0, -2], [0, 3, 0], [0, 0, 4]])
+        self.assertTrue(np.isnan(points[~valid]).all())
+
     def test_retry_preserves_inode_and_normalizes_array_layout_and_json_order(self):
         first = self.write()
         inode = first.stat().st_ino
@@ -165,13 +189,18 @@ class SampleWriterTests(unittest.TestCase):
             "source_path": ("../escape", "/absolute", "raw//nonnormalized", ".", "file/"),
             "dataset": ("", " ", 7),
             "hierarchy": ("scene", [None]),
-            "intrinsics": ({}, self.metadata["intrinsics"] | {"fx": -1}, self.metadata["intrinsics"] | {"cy": True}),
+            "intrinsics": (None, {}, self.metadata["intrinsics"] | {"fx": -1}, self.metadata["intrinsics"] | {"cy": True}),
             "preprocessing": ({"threshold": np.nan}, {"nested": {1: "key"}}, {"crop": (1, 2)}),
         }
         for field, invalid_values in cases.items():
             for value in invalid_values:
                 with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, field):
                     self.write(metadata=self.metadata | {field: value})
+        incomplete = self.metadata.copy()
+        del incomplete["source_path"]
+        for metadata in (incomplete, self.metadata | {"schema_version": 2}):
+            with self.subTest(metadata=metadata), self.assertRaisesRegex(ValueError, "metadata"):
+                self.write(metadata=metadata)
         with self.assertRaisesRegex(ValueError, "range_m"):
             self.write(range_m=np.zeros_like(self.arrays["range_m"]))
         self.assertEqual(list(self.output.iterdir()), [])

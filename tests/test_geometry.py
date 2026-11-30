@@ -40,58 +40,6 @@ class PinholeGeometryTests(unittest.TestCase):
                 for direction, coordinate in zip(ray, (x, y, 12), strict=True):
                     self.assertAlmostEqual(distance * direction, coordinate)
 
-    def test_crop_and_anisotropic_resize_reconstruct_a_known_point(self):
-        camera = PinholeIntrinsics(fx=9, fy=2, cx=4.5, cy=2.25)
-        cropped = camera.cropped(left=3, top=2)
-        resized = cropped.resized(source_shape=(4, 8), target_shape=(8, 4))
-        # (2, 3, 6) projects to (7.5, 3.25) in the original image.
-        # The crop puts it at (4.5, 1.25). Relative to the cropped image's
-        # upper-left boundary it is 5 columns and 1.75 rows away. Halving
-        # that width and doubling that height puts it at target center (2, 3).
-        distance = resized.range_from_z(col=2, row=3, z=6)
-        self.assertAlmostEqual(distance, 7)
-        for direction, coordinate in zip(resized.ray(2, 3), (2, 3, 6), strict=True):
-            self.assertAlmostEqual(distance * direction, coordinate)
-
-    def test_resize_preserves_rays_at_the_same_fraction_of_the_image(self):
-        camera = PinholeIntrinsics(fx=12, fy=5, cx=1.4, cy=2.1)
-        resized = camera.resized(source_shape=(5, 7), target_shape=(3, 11))
-        for x_fraction, y_fraction in ((0, 0), (1, 1), (0.37, 0.82)):
-            with self.subTest(x_fraction=x_fraction, y_fraction=y_fraction):
-                source_ray = camera.ray(x_fraction * 7 - 0.5, y_fraction * 5 - 0.5)
-                target_ray = resized.ray(x_fraction * 11 - 0.5, y_fraction * 3 - 0.5)
-                for source, target in zip(source_ray, target_ray, strict=True):
-                    self.assertAlmostEqual(source, target, places=14)
-
-    def test_identity_resize_and_single_pixel_target(self):
-        camera = PinholeIntrinsics(fx=10, fy=5, cx=3, cy=1)
-        self.assertEqual(camera.resized(source_shape=(3, 7), target_shape=(3, 7)), camera)
-        single_pixel = camera.resized(source_shape=(3, 7), target_shape=(1, 1))
-        self.assertAlmostEqual(single_pixel.cx, 0)
-        self.assertAlmostEqual(single_pixel.cy, 0)
-        for actual, expected in zip(single_pixel.ray(0, 0), (0, 0, 1), strict=True):
-            self.assertAlmostEqual(actual, expected)
-
-    def test_resize_preserves_boundary_and_unscaled_principal_coordinates(self):
-        camera = PinholeIntrinsics(fx=1, fy=1, cx=-0.5, cy=0.1)
-        resized = camera.resized(source_shape=(3, 1), target_shape=(3, 10**17))
-        self.assertEqual(resized.cx, -0.5)
-        self.assertEqual(resized.cy, 0.1)
-
-    def test_rejects_invalid_resize_shapes_and_unrepresentable_calibration(self):
-        camera = PinholeIntrinsics(fx=1, fy=1, cx=0, cy=0)
-        for bad_shape in ((0, 4), (4, -2), (True, 4), (4, 2.0), (4,), (4, 2, 1)):
-            with self.subTest(bad_shape=bad_shape):
-                with self.assertRaisesRegex(ValueError, "source_shape"):
-                    camera.resized(source_shape=bad_shape, target_shape=(2, 3))
-                with self.assertRaisesRegex(ValueError, "target_shape"):
-                    camera.resized(source_shape=(2, 3), target_shape=bad_shape)
-        with self.assertRaisesRegex(ValueError, "representable"):
-            camera.resized(source_shape=(1, 1), target_shape=(1, 10**400))
-        extreme = PinholeIntrinsics(fx=1.7e308, fy=1, cx=0, cy=0)
-        with self.assertRaisesRegex(ValueError, "representable"):
-            extreme.resized(source_shape=(1, 1), target_shape=(1, 2))
-
     def test_rejects_invalid_intrinsics(self):
         for values in ((0, 1, 0, 0), (1, -1, 0, 0), (1, 1, math.nan, 0), (math.inf, 1, 0, 0)):
             with self.subTest(values=values), self.assertRaises(ValueError):

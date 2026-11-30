@@ -1,11 +1,10 @@
 # Canonical sample contract v1 draft
 
-This is a draft contract for aligned monocular RGB and metric depth. The
-scalar reference in `ds_utils.geometry` implements the rectified pinhole
-equations and calibration updates for crops and resizing. The validator in
-`ds_utils.sample` checks the spatial array fields. The draft writer stores
-one validated sample at a time. Adapter integration remains pending. Existing
-legacy standardized files have no v1 designation.
+This is a draft contract for aligned monocular RGB and metric range from a
+central camera. The per-pixel unit ray map defines the geometry. The validator
+in `ds_utils.sample` checks the spatial array fields, and the draft writer
+stores one validated sample at a time. Adapter integration remains pending.
+Existing legacy standardized files have no v1 designation.
 
 ## Sample fields
 
@@ -13,7 +12,7 @@ legacy standardized files have no v1 designation.
 |---|---|---|
 | `rgb` | `H × W × 3`, float32 | Red, green, blue channels in `[0, 1]`, finite. Unsigned 8-bit source RGB maps to `value / 255` without a transfer-function change. Record any other color processing. |
 | `range_m` | `H × W`, float32 | Euclidean distance in meters from the camera origin along the corresponding ray. Positive and finite at geometry-valid pixels. Use NaN for missing or unusable range. |
-| `rays` | `H × W × 3`, float32 | Finite directions in camera coordinates with positive Z and an L2 norm within an absolute tolerance of `1e-6` of one, including at pixels with missing range. |
+| `rays` | `H × W × 3`, float32 | Finite directions in camera coordinates, each originating at `(0, 0, 0)`. Each ray has an L2 norm within `1e-6` of one, including at pixels with missing range. Any Z sign is allowed. |
 | `geometry_valid` | `H × W`, bool | Whether metric range is available and usable for geometry. A sample may contain zero valid pixels. |
 | `source_observed` | `H × W`, bool, optional | Whether source evidence records an observation mapped to that pixel. It may differ from `geometry_valid` and carries no guarantee that the stored range equals the source measurement. Omit when unknown. |
 | `depth_filled` | `H × W`, bool, optional | Whether the depth was supplied by filling an unobserved location, when that distinction can be established. Record interpolation or other preprocessing separately. |
@@ -44,13 +43,14 @@ established.
 
 Successful validation covers shape, dtype, numerical bounds, unit ray norms and
 the relationships between depth and masks. Verifying RGB channel order, metric
-units, alignment, ray correspondence to intrinsics, and provenance metadata
-requires separate evidence.
+units, alignment, the adapter's mapping from source pixels to rays, and
+provenance metadata requires separate evidence.
 
 ## Draft archive
 
 `ds_utils.writer.write_sample` takes the spatial arrays as keyword arguments
-plus a `metadata` dictionary. Supply these eight metadata fields.
+plus a `metadata` dictionary. Supply all required fields and omit `intrinsics`
+when the standardized grid lacks the rectified pinhole calibration described below.
 
 | Field | Value |
 |---|---|
@@ -58,11 +58,12 @@ plus a `metadata` dictionary. Supply these eight metadata fields.
 | `source_path` | Normalized, relative POSIX file path below the configured raw root. It is stored as provenance. The writer never opens the source. |
 | `hierarchy` | Ordered list of original logical grouping names, from highest to lowest level. Use an empty list when the grouping is unknown or there are no intermediate levels. |
 | `adapter_version` | Nonempty string identifying the code that prepared the arrays. |
-| `intrinsics` | Object with finite numeric `fx`, `fy`, `cx` and `cy` on the standardized grid. Focal lengths are positive. |
+| `intrinsics` (optional) | Rectified, zero-skew pinhole calibration for the standardized grid. When supplied, this is an object with finite numeric `fx`, `fy`, `cx` and `cy` and positive focal lengths. The writer validates the field values. Consumers use the stored rays for reconstruction. |
 | `preprocessing` | Object with string keys and finite JSON values describing the effective parameters, including any seed. Use an empty object when there are no parameters. |
 
-The uncompressed ZIP contains `metadata.json`, with the above fields and
-`schema_version: 1`, and one `.npy` entry per supplied spatial field. The arrays
+The uncompressed ZIP contains `metadata.json`, with the supplied fields and
+`schema_version: 1`, and one `.npy` entry per supplied spatial field. Omitted
+intrinsics are absent from the JSON. The arrays
 use NPY v1.0, C order, little-endian float32 or boolean. Optional masks are
 omitted when unknown. Consumers can inspect archive entries with
 `zipfile.ZipFile` and load arrays with `numpy.load(..., allow_pickle=False)`.
@@ -99,41 +100,34 @@ scale or alignment.
 
 ## Camera coordinates and pixel centers
 
-The origin is the optical center. The right-handed camera coordinates are +X
-image-right, +Y image-down and +Z camera-forward. Array indexing is `[row, col]`.
-Integer coordinates denote pixel centers, with `(col=0, row=0)` at the first
-pixel center.
+The origin is the common camera center. The right-handed camera coordinates
+are +X image-right, +Y image-down and +Z camera-forward. Array indexing is
+`[row, col]`. Integer coordinates denote pixel centers, with `(col=0, row=0)` at
+the first pixel center. Reconstruct camera-space points in meters as
+`points = range_m[..., None] * rays`. Their Z coordinates are signed. Pixels
+with missing range yield NaN in all three coordinates.
 
-For a rectified, zero-skew pinhole camera, record `fx`, `fy`, `cx`, `cy` in pixels
-in this convention and on this grid. Focal lengths are positive. Normalize the
+Adapters establish the source pixel origin, depth quantity, metric scale,
+and ray direction at every pixel before conversion. Distorted central-camera
+grids can be represented when the adapter can establish those directions.
+Non-central cameras, unknown ray directions, and depth with unknown metric
+scale are outside the contract. Apply the same crop to all spatial fields.
+Preserve the source pixel spacing through standardization, storage, curation,
+and aggregation. These workflows must never resize sample arrays. A crop
+keeps the original pixels and applies identical bounds to RGB, depth, masks,
+and rays. Display-only scaling may be considered in a later visualization
+milestone and must leave the sample arrays untouched.
+
+### Rectified pinhole specialization
+
+`ds_utils.geometry.PinholeIntrinsics` implements the rectified, zero-skew
+specialization. Supply `fx`, `fy`, `cx`, `cy` in pixels on this grid with
+positive focal lengths. Normalize the
 direction `((col - cx) / fx, (row - cy) / fy, 1)` to obtain the corresponding ray.
-For finite positive axial depth `z` in this same camera frame, `range_m = z / ray_z`
-and `point = range_m * ray`. An integer crop removes `left` columns and `top` rows
-from the start, so `cx` decreases by `left` and `cy` by `top`. Apply the same
-crop to RGB, depth, ray and annotation grids. Ray coordinates may be evaluated at
-subpixel positions. The reference expects the caller to handle image bounds.
-
-An adapter must establish the source pixel origin and depth quantity before
-conversion. Uncalibrated data, unknown metric scale, relative depth, unconverted
-disparity, unrectified imagery and non-pinhole cameras are outside this initial
-profile.
-
-## Resize calibration
-
-For a full-image resize, `PinholeIntrinsics.resized` takes source and target
-shapes as `(height, width)` and maps the outer pixel boundaries between grids.
-On each axis, with `scale = target_size / source_size`, a source pixel
-coordinate `p` maps to `(p + 0.5) * scale - 0.5`. Scale the focal length by
-the corresponding axis scale and map the principal point with the same formula
-as any source coordinate. This maintains the ray direction at corresponding
-positions. A one-pixel target axis samples the source axis midpoint under
-this convention. [ONNX Resize v19 half-pixel coordinate mapping](https://onnx.ai/onnx/operators/onnx__Resize.html#resize-19).
-
-For crop followed by resize, call `cropped` first and pass the cropped image
-shape to `resized`. Evaluate rays on the target grid using the adjusted
-calibration. RGB, depth and masks must use the same grid mapping. Their sampling
-kernels, treatment of invalid or unobserved depth, and resulting alignment
-require separate validation before adopting a resize in an adapter.
+For finite positive axial depth `z` in this same camera frame, `range_m = z / ray_z`.
+An integer crop removes `left` columns and `top` rows from the start, so `cx`
+decreases by `left` and `cy` by `top`. The pinhole reference accepts subpixel
+coordinates and expects the caller to handle image bounds.
 
 Follow the [environment setup](../README.md#install-and-test), then run the
 scalar contract tests from the repository root with

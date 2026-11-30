@@ -250,3 +250,17 @@ General-purpose tests must include non-pinhole central camera ray maps. Passing 
 Audit all existing code, tests, documentation and architectural decisions for violations of these requirements. Refactor affected components before proceeding with further dataset integration.
 
 These are mandatory scientific and architectural requirements, not implementation preferences.
+
+## Real-data-driven development
+
+Prioritize working functionality on real datasets over speculative infrastructure, excessive testing and premature abstraction.
+
+- Develop complete, usable pipelines incrementally.
+- Exercise implementations on actual dataset samples as early as possible.
+- Prefer a working end-to-end conversion of one sample over dozens of isolated synthetic tests.
+- Write tests that address concrete scientific and functional risks.
+- Avoid spending entire development sessions on infrastructure without demonstrating practical benefits.
+- Reuse existing human-written implementations where they accelerate progress.
+- Measure progress primarily through working functionality, not test counts, documentation volume or lines of code.
+
+Scientific correctness remains mandatory, but testing and documentation must support practical development rather than become objectives in themselves.

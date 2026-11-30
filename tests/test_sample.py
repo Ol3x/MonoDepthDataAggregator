@@ -110,9 +110,25 @@ class SampleArrayTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "range_m"):
                         validate_sample_arrays(**{**self.arrays, "range_m": depth})
 
-    def test_requires_forward_finite_unit_rays_even_at_missing_depth(self):
+    def test_accepts_non_pinhole_rays_on_both_sides_of_the_camera(self):
+        # The directions at column 1 include both an axial ray and a ray in Z=0.
+        rays = np.array(
+            [[[0, 0, 1], [0, 1, 0], [0.6, 0, -0.8]],
+             [[-0.8, 0, -0.6], [0, 0, 1], [-1, 0, 0]]],
+            dtype=np.float32,
+        )
+        ranges = np.array([[2, 3, 5], [np.nan, 6, np.nan]], dtype=np.float32)
+        valid = np.array([[True, True, True], [False, True, False]])
+        validate_sample_arrays(
+            rgb=self.arrays["rgb"], range_m=ranges, rays=rays, geometry_valid=valid
+        )
+        points = ranges[..., None] * rays
+        np.testing.assert_array_equal(points[valid], [[0, 0, 2], [0, 3, 0], [3, 0, -4], [0, 0, 6]])
+        self.assertTrue(np.isnan(points[~valid]).all())
+
+    def test_requires_finite_unit_rays_even_at_missing_depth(self):
         for invalid in (
-            (0, 0, -1), (1, 0, 0), (0, 0, 0), (0, 0, 1.00001),
+            (0, 0, 0), (0, 0, -1.00001),
             (0, 0, np.finfo(np.float32).max), (np.nan, 0, 1), (0, np.inf, 1),
         ):
             with self.subTest(ray=invalid), np.errstate(over="raise", invalid="raise"):

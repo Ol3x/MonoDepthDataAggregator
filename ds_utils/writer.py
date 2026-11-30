@@ -17,7 +17,8 @@ from .storage import StoragePreflightError, _mount_id, _open_directory, _verifie
 
 _IDENTITY_FIELDS = ("dataset", "release", "source_id")
 _TEXT_FIELDS = (*_IDENTITY_FIELDS, "source_path", "adapter_version")
-_METADATA_FIELDS = {*_TEXT_FIELDS, "hierarchy", "intrinsics", "preprocessing"}
+_REQUIRED_METADATA_FIELDS = {*_TEXT_FIELDS, "hierarchy", "preprocessing"}
+_METADATA_FIELDS = _REQUIRED_METADATA_FIELDS | {"intrinsics"}
 _INTRINSIC_FIELDS = {"fx", "fy", "cx", "cy"}
 _ARCHIVE_OVERHEAD_BYTES = 64 * 1024
 
@@ -38,9 +39,25 @@ def _nonempty_text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip()) and "\0" not in value
 
 
+def _validate_pinhole_intrinsics(intrinsics: object) -> None:
+    if (
+        not isinstance(intrinsics, dict)
+        or set(intrinsics) != _INTRINSIC_FIELDS
+        or any(type(value) not in (int, float) for value in intrinsics.values())
+    ):
+        raise ValueError("metadata intrinsics must provide numeric fx, fy, cx and cy")
+    try:
+        PinholeIntrinsics(**intrinsics)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"Invalid metadata intrinsics: {exc}") from exc
+
+
 def _archive_metadata(metadata: dict) -> tuple[str, bytes]:
-    if not isinstance(metadata, dict) or set(metadata) != _METADATA_FIELDS:
-        raise ValueError(f"metadata must contain exactly {', '.join(sorted(_METADATA_FIELDS))}")
+    if not isinstance(metadata, dict) or not (
+        _REQUIRED_METADATA_FIELDS <= metadata.keys() <= _METADATA_FIELDS
+    ):
+        required = ", ".join(sorted(_REQUIRED_METADATA_FIELDS))
+        raise ValueError(f"metadata must contain {required}, with intrinsics as the only optional field")
     for name in _TEXT_FIELDS:
         if not _nonempty_text(metadata[name]):
             raise ValueError(f"metadata {name} must be nonempty text")
@@ -57,17 +74,8 @@ def _archive_metadata(metadata: dict) -> tuple[str, bytes]:
     hierarchy = metadata["hierarchy"]
     if not isinstance(hierarchy, list) or not all(_nonempty_text(part) for part in hierarchy):
         raise ValueError("metadata hierarchy must be a list of nonempty names")
-    intrinsics = metadata["intrinsics"]
-    if (
-        not isinstance(intrinsics, dict)
-        or set(intrinsics) != _INTRINSIC_FIELDS
-        or any(type(value) not in (int, float) for value in intrinsics.values())
-    ):
-        raise ValueError("metadata intrinsics must provide numeric fx, fy, cx and cy")
-    try:
-        PinholeIntrinsics(**intrinsics)
-    except (ValueError, OverflowError) as exc:
-        raise ValueError(f"Invalid metadata intrinsics: {exc}") from exc
+    if "intrinsics" in metadata:
+        _validate_pinhole_intrinsics(metadata["intrinsics"])
     parameters = metadata["preprocessing"]
     if not isinstance(parameters, dict):
         raise ValueError("metadata preprocessing must be a JSON object")

@@ -2,9 +2,9 @@
 
 This project is building an open-source workflow for standardizing, inspecting,
 curating and aggregating monocular depth datasets. The installable library
-includes scalar pinhole geometry, NumPy array validation for the
-[draft sample contract](docs/sample-contract-v1.md), and a Linux sample
-archive writer with output storage checks. Dataset adapters, visualization,
+validates and writes central-camera samples described by the
+[draft sample contract](docs/sample-contract-v1.md). It also includes a
+specialized scalar utility for rectified pinhole cameras. Dataset adapters, visualization,
 curation and aggregation are still under development. The existing formatter
 and viewer scripts are reference material with external dependencies.
 
@@ -35,8 +35,8 @@ Expect `7.000 m` for this off-axis point with a known 6 m axial depth.
 
 ## Validate a sample
 
-This synthetic pair of pixels has one valid metric range. Rays are required
-across the grid, including at the pixel with missing depth.
+This synthetic pair of pixels uses a backward-facing ray and a ray with zero Z.
+Rays are required across the grid, including at the pixel with missing range.
 
 ```bash
 mamba run -n monodepth-data-aggregator python - <<'PY'
@@ -47,7 +47,7 @@ from ds_utils.sample import validate_sample_arrays
 arrays = {
     "rgb": np.array([[[1, 0, 0], [0, 0, 1]]], dtype=np.float32),
     "range_m": np.array([[5, np.nan]], dtype=np.float32),
-    "rays": np.array([[[0, 0, 1], [0.6, 0, 0.8]]], dtype=np.float32),
+    "rays": np.array([[[0.6, 0, -0.8], [0, 1, 0]]], dtype=np.float32),
     "geometry_valid": np.array([[True, False]]),
 }
 validate_sample_arrays(**arrays)
@@ -63,7 +63,8 @@ for supported fields and the scope of the checks.
 
 Run this from the checkout with the project environment ready. It uses
 `findmnt` to identify the mount of a new temporary directory and writes a
-fixture archive there. The temporary directory is cleaned up on exit.
+central-camera fixture with per-pixel rays. Intrinsics are optional. The
+temporary directory is cleaned up on exit.
 
 ```bash
 mamba run -n monodepth-data-aggregator python - <<'PY'
@@ -96,26 +97,27 @@ with TemporaryDirectory() as work:
             "dataset": "synthetic", "release": "example-1", "source_id": "fixture",
             "source_path": "fixture.txt", "hierarchy": ["example"],
             "adapter_version": "1", "preprocessing": {},
-            "intrinsics": {"fx": 2, "fy": 1, "cx": 0, "cy": 0},
         },
-        rgb=np.array([[[1, 0, 0], [0, 0, 1]]], dtype=np.float32),
-        range_m=np.array([[5, np.nan]], dtype=np.float32),
-        rays=np.array([[[0, 0, 1], [1 / np.sqrt(5), 0, 2 / np.sqrt(5)]]], dtype=np.float32),
-        geometry_valid=np.array([[True, False]]),
+        rgb=np.array([[[1, 0, 0], [0, 1, 0], [0, 0, 1]]], dtype=np.float32),
+        range_m=np.array([[5, 2, np.nan]], dtype=np.float32),
+        rays=np.array([[[0.6, 0, -0.8], [0, 1, 0], [0, 0, 1]]], dtype=np.float32),
+        geometry_valid=np.array([[True, True, False]]),
     )
     path = write_sample(**options)
     reused = write_sample(**options) == path and list(std.iterdir()) == [path]
     print("Retry reused the archive:", reused)
     with ZipFile(path) as archive:
         print("Source:", json.loads(archive.read("metadata.json"))["source_path"])
-        with archive.open("range_m.npy") as member:
-            print("Range grid:", np.load(member, allow_pickle=False))
+        with archive.open("range_m.npy") as ranges, archive.open("rays.npy") as rays:
+            points = np.load(ranges, allow_pickle=False)[..., None] * np.load(rays, allow_pickle=False)
+            print("Camera-space points (m):", points)
 PY
 ```
 
-Expect `True`, `fixture.txt` and the range grid `[[ 5. nan]]`. The temporary
-volume must support Linux anonymous files (`O_TMPFILE`), hard links and
-directory sync. See the [archive format and retry behavior](docs/sample-contract-v1.md#draft-archive).
+Expect `True`, `fixture.txt` and three reconstructed points, `[3, 0, -4]`,
+`[0, 2, 0]` and `[nan, nan, nan]`. The temporary volume must support Linux
+anonymous files (`O_TMPFILE`), hard links and directory sync. See the
+[archive format and retry behavior](docs/sample-contract-v1.md#draft-archive).
 
 ## Local dataset paths
 
