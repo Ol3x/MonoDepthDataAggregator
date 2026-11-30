@@ -68,5 +68,6 @@ calibration. RGB, depth and masks must use the same grid mapping. Their sampling
 kernels, treatment of invalid or unobserved depth, and resulting alignment
 require separate validation before adopting a resize in an adapter.
 
-Run the scalar contract tests from the repository root with
-`python -m unittest discover -s tests -p test_geometry.py -v`.
+Follow the [environment setup](../README.md#install-and-test), then run the
+scalar contract tests from the repository root with
+`mamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_geometry.py -v`.

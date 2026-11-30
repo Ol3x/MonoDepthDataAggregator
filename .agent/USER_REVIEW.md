@@ -4,6 +4,37 @@ This file is maintained jointly by the development agent and the user.
 
 ## Latest development session
 
+2026-11-30 — The scalar pinhole geometry API can now be installed and used
+outside the source checkout. The new Mamba environment includes the tools for
+building and testing it. I verified the install, the example below and all 21
+tests in a fresh Micromamba environment using cached conda-forge packages.
+
+Optional manual check from the repository root. The first command is needed
+only when creating the environment. The example runs from a temporary working
+directory so it imports the installed library.
+
+```bash
+mamba env create --file environment.yml
+mamba run -n monodepth-data-aggregator python -m pip install --no-build-isolation --no-deps .
+mamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v
+example_dir=$(mktemp -d)
+(
+    cd "$example_dir" &&
+    mamba run -n monodepth-data-aggregator python -I -c 'from ds_utils.geometry import PinholeIntrinsics; print(f"{PinholeIntrinsics(9, 4, 1.5, 0.5).range_from_z(4.5, 2.5, 6):.3f} m")'
+)
+rmdir "$example_dir"
+```
+
+Expect 21 passing tests and `7.000 m`. With Micromamba, use `micromamba create`
+and `micromamba run` in the same commands. The checkout's local storage
+configuration stays outside the package. Dataset conversion and the legacy
+viewers still need additional dependencies and validation. The sandbox could
+neither resolve conda-forge nor write the default home registration/cache files,
+so this session used a temporary Micromamba root and cached packages. NumPy and
+h5py were absent from that cache. No new feedback questions for this iteration.
+
+## Previous development session — resize calibration
+
 2026-11-30 — Added resize calibration for rectified pinhole images. Scaling width and height independently preserves the ray at corresponding positions, including when resizing a crop. The [sample contract](../docs/sample-contract-v1.md#resize-calibration) defines how the pixel grids correspond.
 
 For an optional manual check, run this from the repository root with Python 3.10 or later.

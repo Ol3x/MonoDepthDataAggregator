@@ -171,3 +171,29 @@ Use Mamba for Python environment and dependency management. Do not install Conda
 - Keep dependency specifications consistent and avoid unnecessary dependencies.
 
 If Mamba is unavailable or sandbox permissions prevent environment creation or package installation, report the blocker in `.agent/USER_REVIEW.md`. Do not bypass sandbox restrictions.
+
+## Camera coordinate convention
+
+The framework uses a right-handed camera coordinate system with the following axis convention:
+
+- **+X:** right.
+- **+Y:** down.
+- **+Z:** forward, away from the camera.
+
+The camera center is the origin. All standardized camera rays and camera-space point maps must follow this convention.
+
+Additional requirements:
+
+- Pixel coordinates `(u, v)` increase rightward and downward.
+- Array indexing follows `(row, column) = (v, u)`.
+- Euclidean depth represents distance from the camera center.
+- Z-depth represents the coordinate along the optical axis.
+- Unit camera rays must have an L2 norm of one.
+- Camera-space points are reconstructed by multiplying unit rays by Euclidean depth.
+- Metric distances are expressed in meters.
+- Dataset-specific coordinate conventions must be explicitly documented and converted to the framework convention.
+- Visualization tools must respect this convention, applying explicit coordinate transformations when required by their rendering backend.
+
+Maintain analytical regression tests that detect axis swaps, sign inversions, incorrect ray normalization and depth convention errors.
+
+This convention is a mandatory scientific requirement, not an implementation preference.

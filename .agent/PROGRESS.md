@@ -1,10 +1,17 @@
 # Persistent development log
 
 ## Resume checkpoint
-- Branch `autonomous-development`, HEAD `dc03c34`. Verified storage and geometry work remain unstaged. Prior `git add` failed to create `.git/index.lock`. This iteration confirmed that the `.git` mount is still read-only.
-- The starting tree had edits to `AGENTS.md`, `config.py` and `config_local.example.py`. The configuration edits were the basis of this recovery. Preserve the separate `AGENTS.md` edits and the ignored `config_local.py`.
-- Resume by rerunning `python -m unittest discover -s tests -v` and reviewing `git diff` and `git status --short`. `ds_utils/geometry.py`, `tests/test_geometry.py` and `docs/sample-contract-v1.md` are new. The NYU page and `.agent` records include evidence from both iterations. Checkpoint the verified storage and geometry work on the development branch when Git metadata is writable. Review the untracked files before staging and exclude `AGENTS.md` and local data/configuration.
-- Next action is to implement executable array and mask validation against the [v1 sample draft](../docs/sample-contract-v1.md) with a synthetic fixture. The [NYU audit](../docs/datasets/nyu-depth-v2.md) explains the evidence still needed before applying the v1 geometry to its labeled depth fields. Keep actual output writes gated on runtime storage checks.
+- Branch `autonomous-development`, starting HEAD `d9bdab7`. The controller had already checkpointed storage and geometry work in `6d4513d`. The working tree was clean at session start. The packaging changes are left unstaged for the controller.
+- A separate camera-convention update appeared in `AGENTS.md` during the session. It agrees with the existing sample contract and geometry tests. The file was preserved and is outside this packaging checkpoint.
+- Resume with [the environment and test instructions](../README.md#install-and-test). Review `git status --short` for interrupted work before making edits. There were no new answers or reported defects in USER_REVIEW.md.
+- Next verify an array-capable Mamba environment and add executable array and mask validation against the [v1 sample draft](../docs/sample-contract-v1.md) using synthetic fixtures. The [NYU audit](../docs/datasets/nyu-depth-v2.md) describes the evidence still needed before applying v1 geometry to its labeled depth fields. Keep actual output writes gated on runtime storage checks.
+
+## 2026-11-30 — Installable scalar geometry
+
+- Added the named Mamba environment, Python packaging metadata and a tested local install example. The alpha wheel exposes `ds_utils.geometry` with zero runtime dependencies. Its source archive includes the checkout configuration and documentation needed to rerun tests. Both artifacts exclude machine-specific settings and legacy formatter and viewer code.
+- The first source archive omitted `config.py` even though it carried its tests. Added an explicit source manifest and a regression test that builds a wheel from the archive. Temporary mutations demonstrated that the test detects a missing `config.py` and inclusion of a dummy `config_local.py`.
+- A direct channel solve failed on sandbox DNS. Used the installed Micromamba with a temporary root, cache and a local index of existing cached conda-forge archives. The named environment ran all 21 tests and the installed example. Default home registration and cache writes were blocked. No existing environments or dataset directories were modified.
+- Rechecked all configured storage roles and read one location from each of the three labeled NYU fields. Six raw roots were readable. RDR2 path and mount identity remain unresolved. No reference converter, GUI or real-data geometry ran. See QUALITY.md for commands and limits.
 
 ## 2026-11-30 — Crop and resize calibration
 

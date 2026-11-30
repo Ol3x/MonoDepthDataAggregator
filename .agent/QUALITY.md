@@ -18,7 +18,7 @@ Add rows only for actual adapters or explicitly planned integrations. Link to de
 ## Check matrix
 | Area | Expected evidence | Current result |
 |---|---|---|
-| Install and imports | Clean environment command and result | `config` loaded with `python -I -S`; no packaging metadata present. Legacy NYU formatter import failed |
+| Install and imports | Clean environment command and result | Micromamba environment from `environment.yml`, source archive, wheel and installed scalar import verified. Legacy NYU formatter remains unsupported |
 | Geometry | Independent analytic fixtures, off-axis rays, crop/resize, reprojection | Scalar pinhole, crop and half-pixel resize calibration synthetic-tested. Array resampling and alignment pending |
 | Schema | Shape/dtype/range/units/mask validation and invalid-input tests | [v1 sample draft](../docs/sample-contract-v1.md). Executable array validation pending |
 | Conversion | Determinism, duplicate handling, restart, errors and atomicity | Unknown |
@@ -54,6 +54,15 @@ Add rows only for actual adapters or explicitly planned integrations. Link to de
 - The [human evaluation example](USER_REVIEW.md) printed `7.000 m` and `(2.0, 3.0, 6.0)`. An isolated `python -I -S` import with the repository on `sys.path` also resized a `(6, 8)` grid to `(3, 16)` and returned the expected calibration `(16.0, 3.0, 7.5, 1.0)`. Temporary mutations omitting the half-pixel shift, swapping axis scales and rounding the principal point each triggered a test assertion failure.
 - Read `/images` at `0,0,41,45` with count `1,3,1,1` and `/depths` and `/rawDepths` at `0,41,45` with count `1,1,1` using `h5dump -d … -s … -c …` on the configured NYU labeled file. All three hyperslabs were readable. This was a storage check. No real-data resize, alignment or conversion ran, and there were no dataset writes.
 - `git diff --check` and whitespace checks for all five untracked files passed. `findmnt -T .git -n -o OPTIONS` confirmed the read-only mount. The verified files remain in the worktree.
+
+## 2026-11-30 packaging evidence
+
+- Baseline `python -m unittest discover -s tests -v` passed all 20 existing tests before edits. Final `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` and its `python -O` counterpart passed all 21 tests each with zero skips on Linux x86-64 and Python 3.10.22. These commands used an explicit temporary Mamba root and writable process cache.
+- `micromamba create --file environment.yml` completed with Micromamba 2.9.0 using `--offline` and a local channel alias for the read-only conda-forge archives available in the local cache. A temporary flat index came from the cached packages' repodata records. The installed build tools were pip 26.2.1, setuptools 84.0.0 and wheel 0.48.0. A direct online dry run failed to resolve the conda-forge host. The home registry and default process cache were read-only, so validation used a temporary root and an explicit writable `XDG_CACHE_HOME`. The package set is described by the environment file rather than a cross-platform lock. The online solve, Mamba CLI variant and other platforms were not tested.
+- `python -m pip install --no-index --no-build-isolation --no-deps .` in the dedicated environment built and installed the alpha wheel from a temporary checkout. From outside the checkout, `python -I` confirmed the module came from that environment and the README example printed `7.000 m`. `python -m pip check` reported no broken requirements. The installed wheel shipped the MIT license and only the geometry module and its package initializer, with no declared runtime dependencies.
+- The initial source archive included `tests/test_config.py` without `config.py`. The [packaging regression](../tests/test_packaging.py) now builds the source archive and a wheel from it, checks source prerequisites, verifies the wheel modules and license, and uses dummy local-config and legacy-helper files to check exclusions. The test failed as intended when `config.py` was omitted and when the dummy local config was added to the manifest in temporary copies.
+- Extracted a fresh archive built from a temporary checkout and ran `python -m unittest discover -s tests` with the same Micromamba environment. All 21 tests passed. `git diff --check` and whitespace checks of the five added files passed.
+- Rechecked the nine dataset entries and all configured storage roles. Six configured raw roots were readable. The RDR2 paths were absent and their nearest existing ancestors were on the root filesystem. For the configured NYU labeled file, `h5dump -d … -s … -c …` successfully read one matching RGB and depth location from `/images`, `/depths` and `/rawDepths`. No dataset outputs were written. Array validation, full real-data convention checks, conversion and visualization did not run.
 
 ## Evidence record template
 - Date, commit or diff, scope and environment:
