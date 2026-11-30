@@ -1,5 +1,11 @@
 # Human Evaluation and Feedback
 
+## DIODE investigation — 2026-11-30
+
+The [DIODE inspection guide](../docs/datasets/diode.md) includes manual acquisition and exact commands for repeating the overlap check. If you know which release supplied the local intrinsics note, please record its origin here.
+
+Release or calibration provenance:
+
 ## Paged curation gallery — 2026-11-30
 
 Run `micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project projects/hypersim-review.json`. Selecting the dataset root should show the three published frames. Selecting a frame should switch to its individual inspection view. Groups with four or more frames show Previous and Next. The local catalog currently fits on one page.

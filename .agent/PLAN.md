@@ -1,5 +1,9 @@
 # Living development plan
 
+## DIODE investigation — 2026-11-30
+
+Resolve the DIODE calibration discrepancy with independent RGB correspondences before enabling geometry publication.
+
 ## Paged curation gallery — 2026-11-30
 
 Gallery rendering is now bounded to three samples. Initial measurements for the real three-archive catalog and a synthetic 10,000-row hierarchy are in QUALITY.md. Measure archive enumeration on a larger real catalog before introducing an index.

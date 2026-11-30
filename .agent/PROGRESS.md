@@ -1,5 +1,9 @@
 # Persistent development log
 
+## DIODE investigation — 2026-11-30
+
+Added a read-only DIODE overlap diagnostic and documented the real depth/mask evidence and calibration ambiguity.
+
 ## Paged curation gallery — 2026-11-30
 
 Group previews now load three frames per page. Dataset-level previews span releases. Paging and hierarchy navigation cancel queued reads and discard stale results. The full tree remains available for selection and counts.

@@ -1,5 +1,9 @@
 # Quality and verification ledger
 
+## DIODE investigation — 2026-11-30
+
+Inspected four real DIODE crops and compared same-scan depth under two projection hypotheses. Reproduction commands, source references, pixel counts and unresolved calibration evidence are in [the dataset investigation](../docs/datasets/diode.md).
+
 ## Paged curation gallery — 2026-11-30
 
 All 78 tests passed with MDDA_TEST_DESKTOP=1 in the dedicated Micromamba environment. The pagination fixture navigated seven frames across two releases, including the final partial page and a return to single-sample inspection. A 1280×800 Tk session loaded the three published Hypersim frames and then selected frame 1. All four image panels populated per frame. One local run took 0.66 s and 0.27 s respectively through Tk update. A separate metadata-only scan of the three archives took 0.51 ms. Constructing a Tk window with 10,000 in-memory identities in 100 scenes took 0.26 s before its first event update. This excludes archive scanning and rendering. Filesystem cache state was uncontrolled.
