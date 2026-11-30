@@ -88,10 +88,16 @@ class _CurationWindow:
         style.configure("Exclude.TButton", background="#57363e", foreground="#fff2f3")
         style.map("Exclude.TButton", background=[("active", "#75424d")])
         style.configure(
-            "Treeview", background="#1d242d", fieldbackground="#1d242d",
-            foreground="#dce4eb", rowheight=body_font.metrics("linespace") + 12,
+            "Treeview", background="#1b222b", fieldbackground="#1b222b",
+            foreground="#e5ebf1", rowheight=body_font.metrics("linespace") + 14,
+            borderwidth=0, relief="flat", lightcolor="#1b222b",
+            darkcolor="#1b222b", focuscolor="#1b222b",
         )
-        style.configure("Treeview.Heading", background="#222b35", foreground="#aebdc9", padding=(8, 9))
+        style.configure(
+            "Treeview.Heading", background="#293541", foreground="#f0f5f8",
+            padding=(10, 11), borderwidth=0, relief="flat",
+            font=font.nametofont("TkHeadingFont", root=root),
+        )
         style.configure(
             "TScrollbar", background="#34414d", troughcolor="#1d242d",
             bordercolor="#171b22", arrowcolor="#aebdc9",
@@ -99,7 +105,7 @@ class _CurationWindow:
         style.map("TScrollbar", background=[("active", "#4c6474")])
         style.configure("Horizontal.TScrollbar", background="#34414d", troughcolor="#1d242d")
         style.configure("Vertical.TScrollbar", background="#34414d", troughcolor="#1d242d")
-        style.map("Treeview", background=[("selected", "#245c62")], foreground=[("selected", "#f5ffff")])
+        style.map("Treeview", background=[("selected", "#176a64")], foreground=[("selected", "#ffffff")])
         panes = ttk.Panedwindow(root, orient="horizontal")
         panes.pack(fill="both", expand=True)
         sidebar = ttk.Frame(panes, padding=8)
@@ -129,7 +135,7 @@ class _CurationWindow:
         self.tree = ttk.Treeview(listing, columns=("included",), selectmode="browse")
         self.tree.heading("#0", text="Source hierarchy")
         self.tree.heading("included", text="Included")
-        self.tree.column("#0", width=270, minwidth=140)
+        self.tree.column("#0", width=300, minwidth=170)
         heading_font = font.nametofont("TkHeadingFont", root=root)
         count_width = heading_font.measure("Included") + 16
         self.tree.column("included", width=count_width, stretch=False, anchor="center")
