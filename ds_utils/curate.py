@@ -81,11 +81,14 @@ class _CurationWindow:
         style.configure(".", background="#171b22", foreground="#e8edf3")
         style.configure("TFrame", background="#171b22")
         style.configure("TLabel", background="#171b22", foreground="#e8edf3")
-        style.configure("TButton", background="#283440", foreground="#f3f7fa", padding=(12, 8))
+        style.configure(
+            "TButton", background="#283440", foreground="#f3f7fa",
+            padding=(18, 13), font=font.nametofont("TkDefaultFont", root=root),
+        )
         style.map("TButton", background=[("active", "#385160")], foreground=[("disabled", "#77818c")])
-        style.configure("Include.TButton", background="#176a64", foreground="#f2fffd")
+        style.configure("Include.TButton", background="#176a64", foreground="#f2fffd", padding=(18, 13))
         style.map("Include.TButton", background=[("active", "#21877d")])
-        style.configure("Exclude.TButton", background="#57363e", foreground="#fff2f3")
+        style.configure("Exclude.TButton", background="#57363e", foreground="#fff2f3", padding=(18, 13))
         style.map("Exclude.TButton", background=[("active", "#75424d")])
         style.configure(
             "Treeview", background="#1b222b", fieldbackground="#1b222b",
