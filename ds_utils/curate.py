@@ -97,7 +97,8 @@ class _CurationWindow:
         style.configure(
             "Treeview", background="#1b222b", fieldbackground="#1b222b",
             foreground="#f1f5f8", rowheight=tree_font.metrics("linespace") + 3,
-            font=tree_font, borderwidth=0, relief="flat", lightcolor="#1b222b",
+            font=tree_font, indicatorsize=24, indicatormargins=(8, 6),
+            borderwidth=0, relief="flat", lightcolor="#1b222b",
             darkcolor="#1b222b", focuscolor="#1b222b",
         )
         style.configure(
