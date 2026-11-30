@@ -4,9 +4,10 @@ This project is building an open-source workflow for standardizing, inspecting,
 curating and aggregating monocular depth datasets. The installable library
 validates and writes central-camera samples described by the
 [draft sample contract](docs/sample-contract-v1.md). It also includes a
-specialized scalar utility for rectified pinhole cameras. A single-frame
-Hypersim workflow is available below. Curation and aggregation are still under
-development. The older formatter and viewer scripts are reference material.
+specialized scalar utility for rectified pinhole cameras. The Hypersim
+workflow below accepts explicit frame numbers. Curation and aggregation are
+still under development. The older formatter and viewer scripts are reference
+material.
 
 ## Install and test
 
@@ -82,6 +83,29 @@ XYZ coordinates and circles its point in the cloud. Missing geometry is
 shown as missing range. Press Escape to clear the probe. Use the toolbar's
 zoom tool to inspect individual source pixels when the image is displayed
 smaller than its native resolution.
+
+### Convert a short Hypersim frame list
+
+Pass the frame numbers for one scene and camera in the order you want them
+processed. Start with a read-only check.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.hypersim ai_001_001 cam_00 0 1 2 --check-only
+```
+
+To publish the list, use the same mount confirmation as for a single frame.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.hypersim ai_001_001 cam_00 0 1 2 \
+    --expected-mount "$target" --expected-source "$source" --expected-mount-root "$fsroot"
+```
+
+The command stops at the first failed frame and reports its scene, camera and
+frame number. Earlier published frames remain available. After resolving the
+failure, rerun the same list. The converter revalidates the inputs and reuses
+identical archives. If an archive differs, publication reports a conflict and
+preserves it. Use `--preview` with one frame or open its saved archive through
+the sample browser.
 
 ## Validate a sample
 

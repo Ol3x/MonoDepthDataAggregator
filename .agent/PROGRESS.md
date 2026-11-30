@@ -1,5 +1,27 @@
 # Persistent development log
 
+## Explicit Hypersim frame lists — 2026-11-30
+
+- Started from clean HEAD `88e3b66`. No new feedback or defects were recorded.
+  The desktop display was inaccessible in the sandbox. Chose a bounded
+  real-data improvement on the existing adapter.
+- The converter processes one camera's explicit frame list in order and stops
+  at the first failure. The ordinary single-frame and preview commands remain
+  available. Publication is atomic per frame, and retry reuses identical
+  archives. See QUALITY.md for the positive and negative tests.
+- Frames 0–2 of `ai_001_001/cam_00` passed the real read-only check.
+  Nested sandbox mounts in the configured Hypersim std directory blocked
+  publication. The existing archive inventory and inspected raw file
+  fingerprints stayed the same. Six configured raw roots were readable, and
+  RDR2 remained absent at its configured location. See USER_REVIEW.md.
+- If interrupted before the controller checkpoint, inspect the unstaged
+  diff and rerun `XDG_CACHE_HOME=/tmp/monodepth-process-cache micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v`.
+  For a future publication interrupted after writing a frame, retry the same
+  explicit list after fixing the failure. Keep an existing archive if the
+  writer reports a content conflict.
+- Resume with graphical curation when an interactive display is available.
+  Obtain a larger published sample set before measuring browsing scale.
+
 ## Deterministic selection manifest — 2026-11-30
 
 - Added a read-only export and verification command. Two project files over

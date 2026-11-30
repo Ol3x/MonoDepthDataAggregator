@@ -1,5 +1,33 @@
 # Quality and verification ledger
 
+## Explicit Hypersim frame lists — 2026-11-30
+
+- The persistent Micromamba environment passed the 63-test baseline and all
+  66 final tests in normal and optimized Python with zero skips. Ran
+  `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v`
+  and inserted `-O` before `-m` for the second run. A small HDF5 fixture
+  used the public CLI entry point and real writer to test request order,
+  fail-fast behavior, argument validation before processing, native-grid
+  geometry, and retry preserving the earlier archive's inode and mtime.
+- The baseline CLI rejected a second frame. The changed CLI accepted
+  `python -m ds_utils.hypersim ai_001_001 cam_00 2 0 1 --check-only` and
+  reported all 786,432 pixels valid in each frame in that order. The list
+  `1 9999 2 --check-only` exited with status 1 at frame 9999 and left frame 2
+  unprocessed.
+- Reopened frame 0 from disk and round-tripped frames 1 and 2 in memory.
+  CRC, exact array equality and raw validity and depth comparisons passed.
+  Independently transformed the reconstructed points to released world axes
+  and compared camera-relative offsets in meters. Across all valid pixels
+  the maximum residuals for frames 0–2 were 2.105, 1.573 and 1.340 mm.
+  Reviewed Agg previews for frames 1 and 2. The study covers a single camera
+  and scene. The toy fixture and real data use the same adapter code.
+- Live publication with confirmed mount identity returned the nested mount
+  error on the first requested frame. Procfs identified protected nested
+  mounts under the configured output directory. The preflight and protection
+  remain in force. No new real archive was published. Existing output and
+  inspected raw fingerprints matched before and after. Tk could not connect
+  to either local X11 display, so this session exercised rendering in memory.
+
 ## Deterministic selection manifest — 2026-11-30
 
 - The 63-test suite passed in the persistent Micromamba environment. Synthetic

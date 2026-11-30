@@ -1,4 +1,4 @@
-"""Convert one explicitly selected Hypersim frame from a checkout."""
+"""Convert explicitly selected Hypersim frames from one scene and camera."""
 
 import argparse
 import csv
@@ -183,47 +183,68 @@ def load_frame(
     return metadata, arrays
 
 
+def _convert_frame(args, frame, paths, raw_roots):
+    metadata, arrays = load_frame(
+        paths["raw"], args.scene, args.camera, frame,
+        camera_parameters=args.camera_parameters,
+    )
+    valid = arrays["geometry_valid"]
+    print(f"{metadata['source_id']}: {valid.shape[1]} × {valid.shape[0]}, "
+          f"{np.count_nonzero(valid)}/{valid.size} valid pixels", flush=True)
+    if not args.check_only:
+        archive = write_sample(
+            paths["std"], raw_roots=raw_roots,
+            expected_mount=args.expected_mount, expected_source=args.expected_source,
+            expected_mount_root=args.expected_mount_root, metadata=metadata, **arrays,
+        )
+        print(archive, flush=True)
+    if args.preview:
+        from .preview import read_preview_arrays, show_sample
+
+        show_sample(**(arrays if args.check_only else read_preview_arrays(archive)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scene")
     parser.add_argument("camera")
-    parser.add_argument("frame", type=int)
+    parser.add_argument(
+        "frames", metavar="frame", nargs="+", type=int,
+        help="explicit frame numbers in processing order",
+    )
     parser.add_argument("--expected-mount")
     parser.add_argument("--expected-source")
     parser.add_argument("--expected-mount-root", default="/")
     parser.add_argument("--check-only", action="store_true", help="validate without writing")
     parser.add_argument("--camera-parameters", type=Path, help="authors' metadata_camera_parameters.csv")
     parser.add_argument("--preview", action="store_true", help="open the RGB, range and cloud viewer")
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
+    if any(not 0 <= frame <= 9999 for frame in args.frames):
+        parser.error("frame numbers must be between 0 and 9999")
+    if len(set(args.frames)) != len(args.frames):
+        parser.error("frame numbers must be unique")
+    if args.preview and len(args.frames) != 1:
+        parser.error("--preview requires exactly one frame")
     if not args.check_only and not (args.expected_mount and args.expected_source):
         parser.error("publishing requires --expected-mount and --expected-source")
 
-    from config import dataset_paths
-
     try:
-        paths = dataset_paths["hypersim"]
-        metadata, arrays = load_frame(
-            paths["raw"], args.scene, args.camera, args.frame,
-            camera_parameters=args.camera_parameters,
-        )
-        valid = arrays["geometry_valid"]
-        print(f"{metadata['source_id']}: {valid.shape[1]} × {valid.shape[0]}, "
-              f"{np.count_nonzero(valid)}/{valid.size} valid pixels", flush=True)
-        if not args.check_only:
-            archive = write_sample(
-                paths["std"], raw_roots=[entry["raw"] for entry in dataset_paths.values()],
-                expected_mount=args.expected_mount, expected_source=args.expected_source,
-                expected_mount_root=args.expected_mount_root, metadata=metadata, **arrays,
-            )
-            print(archive, flush=True)
-        if args.preview:
-            from .preview import read_preview_arrays, show_sample
-
-            show_sample(**(arrays if args.check_only else read_preview_arrays(archive)))
-    except (
-        OSError, KeyError, ValueError, ImportError, BadZipFile, StoragePreflightError, SampleWriteError
-    ) as exc:
+        from config import dataset_paths
+    except (OSError, ImportError, ValueError) as exc:
         parser.exit(1, f"Hypersim: {exc}\n")
+    paths = dataset_paths.get("hypersim")
+    if paths is None:
+        parser.exit(1, "Hypersim: configure the hypersim dataset in config_local.py\n")
+
+    raw_roots = tuple(entry["raw"] for entry in dataset_paths.values())
+    for frame in args.frames:
+        try:
+            _convert_frame(args, frame, paths, raw_roots)
+        except (
+            OSError, KeyError, ValueError, ImportError, BadZipFile, StoragePreflightError,
+            SampleWriteError,
+        ) as exc:
+            parser.exit(1, f"Hypersim: {args.scene}/{args.camera}/{frame:04d}: {exc}\n")
 
 
 if __name__ == "__main__":
