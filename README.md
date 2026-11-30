@@ -320,7 +320,7 @@ whether samples without a matching rule are included or excluded. Edits save
 immediately to the project file and are available to terminal listing and
 manifest export.
 
-Select a scene row to see one row per sample with RGB, Z-depth, an RGB/Z-depth overlay for checking pixel alignment,
+Select a dataset, release, scene or camera to browse its frames. The gallery shows up to three frames per page. Use **Previous** and **Next** to move through the group. Each row shows RGB, Z-depth, an RGB/Z-depth overlay for checking pixel alignment,
 the unit-ray Z component and a valid Z-depth histogram. All image views
 retain their native pixel grid without resampling. Select an individual sample
 to show its 2D views. Click **Open 3D view** to launch the full-resolution

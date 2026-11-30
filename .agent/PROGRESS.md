@@ -1,5 +1,9 @@
 # Persistent development log
 
+## Paged curation gallery — 2026-11-30
+
+Group previews now load three frames per page. Dataset-level previews span releases. Paging and hierarchy navigation cancel queued reads and discard stale results. The full tree remains available for selection and counts.
+
 ## Larger hierarchy controls and project inclusion default — 2026-11-30
 
 Replaced the GUI's Include and Exclude columns with one effective Include

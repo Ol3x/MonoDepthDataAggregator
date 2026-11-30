@@ -58,6 +58,9 @@ print(json.dumps(monitors))
     return f"{width * scale}x{height * scale}+{x * scale}+{y * scale}"
 
 
+_GALLERY_PAGE_SIZE = 3
+
+
 class _CurationWindow:
     def __init__(self, root, dataset, samples, project, rules, default_include, protected_roots, open_sample):
         self.root = root
@@ -72,7 +75,7 @@ class _CurationWindow:
         self.preview_row = None
         self.probe_callbacks = ()
         self.gallery_executor = ThreadPoolExecutor(max_workers=2)
-        self.gallery_results = Queue()
+        self.gallery_futures = []
         self.gallery_generation = 0
         self.gallery_axes = {}
         self.gallery_pending = set()
@@ -179,6 +182,12 @@ class _CurationWindow:
         )
         self.open_3d_button.pack(side="right", padx=(12, 0))
         self.open_3d_button.state(["disabled"])
+        self.page_controls = ttk.Frame(header)
+        self.previous_page = ttk.Button(self.page_controls, text="Previous", command=lambda: self._change_page(-1))
+        self.page_label = ttk.Label(self.page_controls)
+        self.next_page = ttk.Button(self.page_controls, text="Next", command=lambda: self._change_page(1))
+        for widget in (self.previous_page, self.page_label, self.next_page):
+            widget.pack(side="left", padx=3)
         self.preview_error = ttk.Label(viewer, justify="left")
         self.notice = ttk.Label(viewer, justify="left")
         self.notice.pack(side="bottom", fill="x")
@@ -334,8 +343,7 @@ class _CurationWindow:
         for callback in self.probe_callbacks:
             self.canvas.mpl_disconnect(callback)
         self.probe_callbacks = ()
-        self.figure.clear()
-        self.toolbar.update()
+        self.page_start = 0
         sample = self.samples.get(row)
         if sample is not None:
             self.open_3d_button.state(["!disabled"])
@@ -355,21 +363,46 @@ class _CurationWindow:
         )
         self.gallery_samples = [
             candidate for candidate in self.samples.values()
-            if candidate.release == scope.release
+            if (scope.release is None or candidate.release == scope.release)
             and candidate.hierarchy[:len(scope.hierarchy)] == scope.hierarchy
         ] if scope else []
         self.detail.configure(text=f"{caption}\nScene samples · select a row to inspect its 2D views.")
         self._draw_scene_gallery()
         self.canvas.draw_idle()
 
+    def _change_page(self, direction):
+        start = self.page_start + direction * _GALLERY_PAGE_SIZE
+        if 0 <= start < len(self.gallery_samples):
+            self.page_start = start
+            self._draw_scene_gallery()
+            self.canvas.draw_idle()
+
     def _draw_scene_gallery(self):
-        import numpy as np
+        self.figure.clear()
+        self.toolbar.update()
+        self.preview_error.pack_forget()
+        self.preview_error.configure(text="")
+        for future in self.gallery_futures:
+            future.cancel()
+        self.gallery_futures.clear()
+        # Running reads finish into their original queue when the user navigates.
+        self.gallery_results = Queue()
+        total = len(self.gallery_samples)
+        visible = self.gallery_samples[self.page_start:self.page_start + _GALLERY_PAGE_SIZE]
+        if total > _GALLERY_PAGE_SIZE:
+            self.page_controls.pack(side="right")
+            end = self.page_start + len(visible)
+            self.page_label.configure(text=f"{self.page_start + 1}–{end} of {total}")
+            self.previous_page.state(["disabled" if self.page_start == 0 else "!disabled"])
+            self.next_page.state(["disabled" if end == total else "!disabled"])
+        else:
+            self.page_controls.pack_forget()
 
         self.gallery_generation += 1
         generation = self.gallery_generation
         self.gallery_axes.clear()
         self.gallery_pending.clear()
-        rows = max(1, len(self.gallery_samples))
+        rows = max(1, len(visible))
         if self.gallery_single_sample:
             grid = self.figure.add_gridspec(
                 3, 2, height_ratios=(1.0, 1.0, 0.8), hspace=0.12, wspace=0.16,
@@ -387,7 +420,7 @@ class _CurationWindow:
             )
             gallery_layout = [
                 (sample, tuple(self.figure.add_subplot(grid[index, column]) for column in range(5)))
-                for index, sample in enumerate(self.gallery_samples)
+                for index, sample in enumerate(visible)
             ]
         for index, (sample, axes) in enumerate(gallery_layout):
             for axis in axes:
@@ -406,19 +439,21 @@ class _CurationWindow:
                 spine.set_color("#465360")
             self.gallery_axes[sample] = axes
             self.gallery_pending.add(sample)
-            self.gallery_executor.submit(self._load_gallery_sample, generation, index, sample)
+            self.gallery_futures.append(self.gallery_executor.submit(
+                self._load_gallery_sample, self.gallery_results, generation, index, sample
+            ))
         if self.gallery_samples:
             self.root = self.tree.winfo_toplevel()
             self.root.after(30, self._show_gallery_results, generation)
 
-    def _load_gallery_sample(self, generation, index, sample):
+    def _load_gallery_sample(self, results, generation, index, sample):
         try:
             result = self.open_sample(sample)
             error = None
         except (OSError, RuntimeError, ValueError) as exc:
             result = None
             error = str(exc)
-        self.gallery_results.put((generation, index, sample, result, error))
+        results.put((generation, index, sample, result, error))
 
     def _show_gallery_results(self, generation):
         import numpy as np
@@ -441,7 +476,8 @@ class _CurationWindow:
             if error:
                 rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)
                 self.preview_error.configure(text=f"Cannot preview {sample.source_id}: {error}")
-                self.preview_error.pack(fill="x", after=self.detail)
+                self.preview_error.pack(fill="x", after=self.detail.master)
+                changed = True
                 continue
             rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
             rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#ffffff", fontsize=10, fontweight="semibold")
@@ -499,7 +535,7 @@ class _CurationWindow:
             open_polyscope_sample(sample.path)
         except (OSError, RuntimeError) as exc:
             self.preview_error.configure(text=str(exc))
-            self.preview_error.pack(fill="x", after=self.detail)
+            self.preview_error.pack(fill="x", after=self.detail.master)
 
     def _toggle_tree_rule(self, event):
         row = self.tree.identify_row(event.y)

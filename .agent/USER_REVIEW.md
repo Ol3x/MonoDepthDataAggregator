@@ -1,5 +1,11 @@
 # Human Evaluation and Feedback
 
+## Paged curation gallery — 2026-11-30
+
+Run `micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project projects/hypersim-review.json`. Selecting the dataset root should show the three published frames. Selecting a frame should switch to its individual inspection view. Groups with four or more frames show Previous and Next. The local catalog currently fits on one page.
+
+Feedback on the gallery or a defect:
+
 ## Larger hierarchy rows and default inclusion policy — 2026-11-30
 
 Launch curation with your existing project or a new project:

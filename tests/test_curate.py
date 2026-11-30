@@ -1,3 +1,4 @@
+import gc
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,6 +15,10 @@ from ds_utils.writer import _archive_metadata
 
 @unittest.skipUnless(os.environ.get("MDDA_TEST_DESKTOP") == "1", "requires an interactive Tk display")
 class DesktopCurationTests(unittest.TestCase):
+    def setUp(self):
+        # Collect destroyed Tk figures on the UI thread before starting workers.
+        gc.collect()
+
     def test_scope_edits_and_preview_error_recovery(self):
         import tkinter as tk
 
@@ -41,6 +46,7 @@ class DesktopCurationTests(unittest.TestCase):
                 lambda sample: browse.read_published_preview(sample, "hypersim"),
             )
             root.update()
+            self.addCleanup(window.gallery_executor.shutdown)
             tree = window.tree
             dataset, = tree.get_children()
             first, second = tree.get_children(dataset)
@@ -98,6 +104,40 @@ class DesktopCurationTests(unittest.TestCase):
             self.assertIn("Could not save project", window.notice.cget("text"))
             self.assertEqual(project.read_bytes(), b"broken project")
             self.assertEqual(tree.set(good, "included"), "No")
+
+    def test_dataset_gallery_pages_across_releases(self):
+        import tkinter as tk
+
+        from ds_utils.curate import _CurationWindow
+
+        with TemporaryDirectory() as directory:
+            base = Path(directory)
+            for i in range(7):
+                self._archive(base, "A" if i < 4 else "B", ["scene"], str(i), write_arrays=True)
+            samples = sorted(browse.published_samples(base, "hypersim", report_error=self.fail),
+                             key=lambda sample: sample.source_id)
+            root = tk.Tk()
+            self.addCleanup(root.destroy)
+            window = _CurationWindow(
+                root, "hypersim", samples, base / "project.json", {}, False, [],
+                lambda sample: browse.read_published_preview(sample, "hypersim"),
+            )
+            self.addCleanup(window.gallery_executor.shutdown)
+            root.update()
+            self.assertEqual(list(window.gallery_axes), samples[:3])
+            self.assertTrue(window.previous_page.instate(["disabled"]))
+            window.next_page.invoke()
+            self.assertEqual(list(window.gallery_axes), samples[3:6])
+            window.next_page.invoke()
+            self.assertEqual(list(window.gallery_axes), samples[6:])
+            self.assertTrue(window.next_page.instate(["disabled"]))
+            self.assertEqual(window.page_label.cget("text"), "7–7 of 7")
+            window.previous_page.invoke()
+            self.assertEqual(list(window.gallery_axes), samples[3:6])
+            window.tree.selection_set(window.sample_rows[samples[-1]])
+            root.update()
+            self.assertFalse(window.page_controls.winfo_ismapped())
+            self.assertEqual(list(window.gallery_axes), samples[6:])
 
     def _archive(self, catalog, release, hierarchy, source_id, *, write_arrays):
         name, metadata = _archive_metadata({
