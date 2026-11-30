@@ -114,7 +114,7 @@ class _CurationWindow:
         style.configure("Horizontal.TScrollbar", background="#34414d", troughcolor="#1d242d")
         style.configure("Vertical.TScrollbar", background="#34414d", troughcolor="#1d242d")
         style.map("Treeview", background=[("selected", "#176a64")], foreground=[("selected", "#ffffff")])
-        self._install_tree_indicators(style, root)
+        style.configure("Treeview", indicatorsize=30)
         panes = ttk.Panedwindow(root, orient="horizontal")
         self.panes = panes
         panes.pack(fill="both", expand=True)
@@ -197,34 +197,6 @@ class _CurationWindow:
         self.tree.focus_set()
         root.bind("<Map>", self._set_initial_sash, add="+")
         root.after(300, self._set_initial_sash)
-
-    def _install_tree_indicators(self, style, root):
-        size = 22
-        color = "#c9d5df"
-        closed = tk.PhotoImage(master=root, width=size, height=size)
-        opened = tk.PhotoImage(master=root, width=size, height=size)
-        for y in range(6, 17):
-            half = min(y - 6, 16 - y)
-            for x in range(16 - 2 * half, 17):
-                closed.put(color, to=(x, y))
-            down_half = min(y - 6, 5)
-            for x in range(11 - down_half, 12 + down_half):
-                opened.put(color, to=(x, y))
-        self.tree_indicator_images = (closed, opened)
-        style.element_create(
-            "Large.Treeitem.indicator", "image", closed,
-            ("user1", opened), width=size, sticky="w",
-        )
-        style.layout("Treeview.Item", [(
-            "Treeitem.padding", {
-                "sticky": "nswe",
-                "children": [
-                    ("Large.Treeitem.indicator", {"side": "left", "sticky": ""}),
-                    ("Treeitem.image", {"side": "left", "sticky": ""}),
-                    ("Treeitem.text", {"sticky": "nswe"}),
-                ],
-            },
-        )])
 
     def _set_initial_sash(self, _event=None):
         width = self.root.winfo_width()
