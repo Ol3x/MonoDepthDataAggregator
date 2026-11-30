@@ -1,5 +1,9 @@
 # Persistent development log
 
+## Reading frozen mixtures — 2026-11-30
+
+The manifest iterator verifies archive bytes and validates arrays before yielding a sample with its provenance. It loads one archive per iteration and supports legacy and current manifests.
+
 ## Reproducible selection replay — 2026-11-30
 
 Manifest v2 embeds the selection policy and can replay it after a project file changes. Browser startup and export read rules and the default from one project snapshot.

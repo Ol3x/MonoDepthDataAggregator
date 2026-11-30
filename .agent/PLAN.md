@@ -1,5 +1,9 @@
 # Living development plan
 
+## Reading frozen mixtures — 2026-11-30
+
+A model-independent Python iterator now loads frozen selections. Manifest-defined filters and transforms remain open.
+
 ## Reproducible selection replay — 2026-11-30
 
 Selection replay now records project rules and the input catalog list. Project-specific filtering and preprocessing remain open.

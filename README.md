@@ -374,3 +374,27 @@ manifests support ordinary verification.
 ```bash
 micromamba run -n monodepth-data-aggregator python -m ds_utils.manifest --replay "$manifest"
 ```
+
+### Read the selected samples in Python
+
+From the checkout, pass a loaded manifest and the locally configured standardized
+roots to the iterator. It yields a metadata dictionary and NumPy arrays for each
+entry, including any stored observation and fill masks. Each archive is hashed
+and its spatial arrays validated before the sample reaches the caller. A failure
+later in the manifest raises at that entry. Exhaust the iterator to check every
+sample. The iterator preserves source resolution and manifest ordering.
+
+```python
+import json
+from pathlib import Path
+
+from config import dataset_paths
+from ds_utils.manifest import iter_samples
+
+manifest = json.loads(Path("selection-manifest.json").read_text(encoding="utf-8"))
+roots = {name: paths["std"] for name, paths in dataset_paths.items()}
+for metadata, arrays in iter_samples(manifest, roots):
+    valid = arrays["geometry_valid"]
+    points_m = arrays["rays"][valid] * arrays["range_m"][valid, None]
+    print(metadata["dataset"], metadata["source_id"], len(points_m))
+```

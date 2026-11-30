@@ -1,5 +1,11 @@
 # Human Evaluation and Feedback
 
+## Reading frozen mixtures — 2026-11-30
+
+Export a manifest and run the [Python consumption example](../README.md#read-the-selected-samples-in-python) from the checkout, setting the manifest filename to your export. Each selected frame should print its dataset, source ID and number of valid points.
+
+Feedback:
+
 ## Reproducible selection replay — 2026-11-30
 
 Follow the [manifest example](../README.md#export-and-verify-a-selected-sample-manifest) to export and replay a project. Both commands should succeed on the same catalog. Replay after another matching archive is published should report changed selection.

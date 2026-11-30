@@ -1,5 +1,9 @@
 # Quality and verification ledger
 
+## Reading frozen mixtures — 2026-11-30
+
+Executed the README point reconstruction example against the three published Hypersim frames. Each yielded 786,432 points. All 81 tests passed with desktop checks enabled. New fixtures cover optional masks, backward and sideways rays, checksum drift and missing arrays.
+
 ## Reproducible selection replay — 2026-11-30
 
 A v1 baseline exported against Hypersim and DIODE verified three real Hypersim archives. A v2 export replayed the same three, including the empty DIODE catalog as an input. All 79 tests passed with desktop checks enabled. A fixture published an additional selected archive and confirmed that replay rejected the drift while frozen verification passed.

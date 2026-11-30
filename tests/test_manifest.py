@@ -6,7 +6,9 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from ds_utils.manifest import create_manifest, main, verify_manifest
+import numpy as np
+
+from ds_utils.manifest import create_manifest, iter_samples, main, verify_manifest
 from ds_utils.selection import Scope
 from ds_utils.writer import _archive_metadata
 
@@ -50,6 +52,42 @@ class ManifestTests(unittest.TestCase):
             earlier.unlink()
             with self.assertRaises(FileNotFoundError):
                 verify_manifest(manifest, roots)
+
+    def test_iter_samples_preserves_signed_rays_and_optional_masks(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            roots = {"test": root}
+            path = self.publish(root, "rear")
+            fields = {
+                "rgb": np.zeros((1, 2, 3), dtype=np.float32),
+                "rays": np.array([[[0, 0, -1], [1, 0, 0]]], dtype=np.float32),
+                "range_m": np.array([[4, 7]], dtype=np.float32),
+                "geometry_valid": np.array([[True, True]]),
+                "source_observed": np.array([[True, False]]),
+                "depth_filled": np.array([[False, True]]),
+            }
+            with ZipFile(path, "a") as archive:
+                for field, array in fields.items():
+                    with archive.open(field + ".npy", "w") as member:
+                        np.save(member, array, allow_pickle=False)
+            manifest = create_manifest(roots, {}, True)
+            (metadata, arrays), = iter_samples(manifest, roots)
+            self.assertEqual(metadata["source_id"], "rear")
+            self.assertEqual(arrays.keys(), fields.keys())
+            for field, array in fields.items():
+                np.testing.assert_array_equal(arrays[field], array)
+            with ZipFile(path, "a") as archive:
+                archive.comment = b"new bytes"
+            with self.assertRaisesRegex(ValueError, "checksum changed"):
+                next(iter_samples(manifest, roots))
+
+    def test_iter_samples_rejects_incomplete_archive_even_when_hash_matches(self):
+        with TemporaryDirectory() as directory:
+            roots = {"test": Path(directory)}
+            self.publish(roots["test"], "missing-arrays")
+            manifest = create_manifest(roots, {}, True)
+            with self.assertRaisesRegex(ValueError, "missing"):
+                next(iter_samples(manifest, roots))
 
     def test_replay_detects_newly_selected_source_while_frozen_manifest_verifies(self):
         with TemporaryDirectory() as directory:
