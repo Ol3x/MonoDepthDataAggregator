@@ -305,12 +305,14 @@ class _CurationWindow:
         sample = self.samples.get(row)
         if sample is not None:
             self.open_3d_button.state(["!disabled"])
+            self.gallery_single_sample = True
             self.gallery_samples = [sample]
             self.detail.configure(text=f"{sample.source_id}\n2D sample views")
             self._draw_scene_gallery()
             self.canvas.draw_idle()
             return
         self.open_3d_button.state(["disabled"])
+        self.gallery_single_sample = False
 
         scope = self.scopes.get(row)
         caption = " / ".join(
@@ -334,12 +336,26 @@ class _CurationWindow:
         self.gallery_axes.clear()
         self.gallery_pending.clear()
         rows = max(1, len(self.gallery_samples))
-        grid = self.figure.add_gridspec(
-            rows, 5, height_ratios=[1] * rows,
-            width_ratios=(1.1, 1.1, 1.1, 1.1, 1.0), hspace=0.38, wspace=0.16,
-        )
-        for index, sample in enumerate(self.gallery_samples):
-            axes = tuple(self.figure.add_subplot(grid[index, column]) for column in range(5))
+        if self.gallery_single_sample:
+            grid = self.figure.add_gridspec(
+                3, 2, height_ratios=(1.0, 1.0, 0.8), hspace=0.32, wspace=0.16,
+            )
+            positions = ((0, 0), (0, 1), (1, 0), (1, 1))
+            axes = (
+                *(self.figure.add_subplot(grid[row, column]) for row, column in positions),
+                self.figure.add_subplot(grid[2, :]),
+            )
+            gallery_layout = [(self.gallery_samples[0], axes)] if self.gallery_samples else []
+        else:
+            grid = self.figure.add_gridspec(
+                rows, 5, height_ratios=[1] * rows,
+                width_ratios=(1.1, 1.1, 1.1, 1.1, 1.0), hspace=0.38, wspace=0.16,
+            )
+            gallery_layout = [
+                (sample, tuple(self.figure.add_subplot(grid[index, column]) for column in range(5)))
+                for index, sample in enumerate(self.gallery_samples)
+            ]
+        for index, (sample, axes) in enumerate(gallery_layout):
             for axis in axes:
                 axis._mdda_sample = sample
                 axis.set_facecolor("#202833")
