@@ -363,3 +363,14 @@ Export reads metadata for the entire supplied catalog and stops on catalog
 errors. It reads selected archives in full for hashing. Verification reads
 only the listed archives. The checksum covers stored bytes. Array validation
 and geometric checks are part of standardization.
+
+
+Version 2 manifests also store the dataset list, selection rules and fallback
+policy used for export. To repeat that selection against the current catalogs,
+run the following command. Replay fails if a newly published frame would now
+be selected. Ordinary verification keeps checking the frozen set. Version 1
+manifests support ordinary verification.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.manifest --replay "$manifest"
+```

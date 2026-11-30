@@ -12,7 +12,7 @@ from zipfile import BadZipFile, ZipFile
 from zlib import error as ZlibError
 
 from .preview import _read_preview_arrays, show_sample
-from .selection import Scope, is_selected, read_default_include, read_rules, update_rule
+from .selection import Scope, is_selected, read_project, update_rule
 from .storage import StoragePreflightError
 from .writer import _archive_metadata
 
@@ -120,8 +120,7 @@ def main():
             value = {"select": True, "exclude": False, "clear": None}[args.edit]
             update_rule(args.project, scope, value, protected_roots=protected_roots)
             return
-        rules = read_rules(args.project) if args.project is not None else None
-        default_include = read_default_include(args.project) if args.project is not None else False
+        rules, default_include = read_project(args.project) if args.project is not None else (None, False)
         samples = [
             sample for sample in published_samples(root, args.dataset, report_error=report_error)
             if sample.hierarchy[:len(prefix)] == prefix

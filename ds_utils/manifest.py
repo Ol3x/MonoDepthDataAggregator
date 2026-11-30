@@ -10,7 +10,7 @@ import stat
 from zipfile import BadZipFile, ZipFile
 
 from .browse import _read_identity, published_samples
-from .selection import is_selected, read_default_include, read_rules
+from .selection import is_selected, parse_project, project_document, read_project
 from .writer import _archive_name, _nonempty_text
 
 
@@ -59,19 +59,28 @@ def create_manifest(roots, rules, default_include=False):
                     ),
                 })
     entries.sort(key=lambda entry: (entry["dataset"], entry["release"], entry["source_id"]))
-    return {"version": 1, "samples": entries}
+    return {
+        "version": 2, "datasets": sorted(roots),
+        "selection": project_document(rules, default_include), "samples": entries,
+    }
 
 
 def verify_manifest(document, roots):
-    """Check the archived bytes listed by a version 1 manifest."""
-    if (
-        not isinstance(document, dict)
-        or set(document) != {"version", "samples"}
-        or type(document["version"]) is not int
-        or document["version"] != 1
-        or not isinstance(document["samples"], list)
-    ):
-        raise ValueError("expected a version 1 sample manifest")
+    """Verify frozen archive membership and bytes, including legacy v1 manifests."""
+    version = document.get("version") if isinstance(document, dict) else None
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("unsupported manifest version")
+    keys = {"version", "samples"}
+    if version == 2:
+        keys.update(("datasets", "selection"))
+    if set(document) != keys or not isinstance(document["samples"], list):
+        raise ValueError("invalid sample manifest")
+    if version == 2:
+        datasets = document["datasets"]
+        if (not isinstance(datasets, list) or not all(_nonempty_text(name) for name in datasets)
+                or datasets != sorted(set(datasets))):
+            raise ValueError("invalid manifest dataset list")
+        parse_project(document["selection"])
     previous = None
     for entry in document["samples"]:
         if (
@@ -85,6 +94,8 @@ def verify_manifest(document, roots):
         if previous is not None and identity <= previous:
             raise ValueError("manifest sample identities must be unique and sorted")
         previous = identity
+        if version == 2 and identity[0] not in datasets:
+            raise ValueError("manifest entry outside declared datasets")
         root = roots.get(identity[0])
         if root is None:
             raise ValueError(f"dataset is unavailable in local configuration: {identity[0]}")
@@ -99,25 +110,34 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--project", type=Path, help="selection file used to create a manifest")
     mode.add_argument("--verify", type=Path, help="existing manifest to verify")
+    mode.add_argument("--replay", type=Path, help="repeat the recorded selection against current catalogs")
     args = parser.parse_args()
     if args.project is not None and not args.datasets:
         parser.error("--project requires one or more dataset names")
-    if args.verify is not None and args.datasets:
-        parser.error("--verify uses the datasets recorded in the manifest")
+    if (args.verify or args.replay) and args.datasets:
+        parser.error("verification uses the datasets recorded in the manifest")
     try:
         from config import dataset_paths
 
         roots = {name: paths["std"] for name, paths in dataset_paths.items()}
-        if args.verify is not None:
-            with args.verify.open(encoding="utf-8") as stream:
+        if args.verify or args.replay:
+            with (args.verify or args.replay).open(encoding="utf-8") as stream:
                 manifest = json.load(stream)
             verify_manifest(manifest, roots)
+            if args.replay:
+                if manifest["version"] != 2:
+                    raise ValueError("replay requires a version 2 manifest with recorded selection")
+                regenerated = create_manifest(
+                    {name: roots[name] for name in manifest["datasets"]},
+                    *parse_project(manifest["selection"]),
+                )
+                if regenerated["samples"] != manifest["samples"]:
+                    raise ValueError("current selection differs from the recorded manifest")
             print(f"Verified {len(manifest['samples'])} sample archives")
         else:
             manifest = create_manifest(
                 {name: roots[name] for name in args.datasets},
-                read_rules(args.project, required=True),
-                read_default_include(args.project),
+                *read_project(args.project, required=True),
             )
             print(json.dumps(manifest, indent=2, sort_keys=True))
     except (BadZipFile, EOFError, ImportError, KeyError, OSError, ValueError, RuntimeError) as exc:

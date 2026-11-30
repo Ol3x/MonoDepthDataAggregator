@@ -49,18 +49,25 @@ def is_selected(rules, dataset, release, hierarchy, source_id, default_include=F
     return rules.get(Scope(dataset), default_include)
 
 
-def _read_rules(path, *, required=False):
+def read_project(path, *, required=False):
+    """Read rules and default policy from the same atomic project snapshot."""
+    if not path.parent.is_dir():
+        raise ValueError(f"project directory does not exist: {path.parent}")
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         if required:
             raise
-        return {}
+        return {}, False
     with os.fdopen(fd, encoding="utf-8") as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode):
             raise ValueError("project selection must be a regular file")
         document = json.load(stream)
+    return parse_project(document)
+
+
+def parse_project(document):
     version = document.get("version") if isinstance(document, dict) else None
     expected_keys = (
         {"version", "rules"}
@@ -89,40 +96,23 @@ def _read_rules(path, *, required=False):
         if scope in rules:
             raise ValueError("duplicate project selection rule")
         rules[scope] = selected
-    return rules
+    return rules, document.get("default_include", False)
 
 
-def _read_default_include(path):
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except FileNotFoundError:
-        return False
-    with os.fdopen(fd, encoding="utf-8") as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            raise ValueError("project selection must be a regular file")
-        document = json.load(stream)
-    if not isinstance(document, dict):
-        raise ValueError("expected a version 1 or version 2 project selection file")
-    version = document.get("version")
-    if version == 1:
-        return False
-    if version == 2 and type(document.get("default_include")) is bool:
-        return document["default_include"]
-    raise ValueError("expected a version 1 or version 2 project selection file")
+def project_document(rules, default_include):
+    records = [
+        [scope.dataset, scope.release, list(scope.hierarchy), scope.source_id, selected]
+        for scope, selected in rules.items()
+    ]
+    return {"version": 2, "default_include": default_include, "rules": sorted(records, key=json.dumps)}
 
 
 def read_default_include(path: Path):
-    """Read a project's default inclusion policy, defaulting legacy files to exclude."""
-    if not path.parent.is_dir():
-        raise ValueError(f"project directory does not exist: {path.parent}")
-    return _read_default_include(path)
+    return read_project(path)[1]
 
 
 def read_rules(path: Path, *, required=False):
-    """Read a project snapshot. A new project has no selected samples."""
-    if not path.parent.is_dir():
-        raise ValueError(f"project directory does not exist: {path.parent}")
-    return _read_rules(path, required=required)
+    return read_project(path, required=required)[0]
 
 
 def update_rule(path: Path, scope: Scope, selected: bool | None, *, protected_roots):
@@ -136,8 +126,7 @@ def update_rule(path: Path, scope: Scope, selected: bool | None, *, protected_ro
         # Use the open directory for reads, writes and rename so an ancestor
         # rename cannot redirect a project edit to an unchecked directory.
         anchored = Path(f"/proc/self/fd/{directory}")
-        rules = _read_rules(anchored / path.name)
-        default_include = _read_default_include(anchored / path.name)
+        rules, default_include = read_project(anchored / path.name)
         if selected is None:
             if scope not in rules:
                 return
@@ -147,16 +136,11 @@ def update_rule(path: Path, scope: Scope, selected: bool | None, *, protected_ro
                 return
             rules[scope] = selected
 
-        records = [
-            [key.dataset, key.release, list(key.hierarchy), key.source_id, value]
-            for key, value in rules.items()
-        ]
-        records.sort(key=json.dumps)
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=anchored, delete=False) as stream:
             temp = Path(stream.name)
             try:
                 json.dump(
-                    {"version": 2, "default_include": default_include, "rules": records},
+                    project_document(rules, default_include),
                     stream, indent=2,
                 )
                 stream.write("\n")
@@ -178,20 +162,14 @@ def update_default_include(path: Path, default_include: bool, *, protected_roots
         mounts = _read_mounts()
         _check_raw_roots(parent, _mount_for_fd(directory, mounts), protected_roots, mounts)
         anchored = Path(f"/proc/self/fd/{directory}")
-        rules = _read_rules(anchored / path.name)
-        current = _read_default_include(anchored / path.name)
+        rules, current = read_project(anchored / path.name)
         if current == default_include:
             return
-        records = [
-            [key.dataset, key.release, list(key.hierarchy), key.source_id, value]
-            for key, value in rules.items()
-        ]
-        records.sort(key=json.dumps)
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=anchored, delete=False) as stream:
             temp = Path(stream.name)
             try:
                 json.dump(
-                    {"version": 2, "default_include": default_include, "rules": records},
+                    project_document(rules, default_include),
                     stream, indent=2,
                 )
                 stream.write("\n")

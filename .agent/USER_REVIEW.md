@@ -1,5 +1,11 @@
 # Human Evaluation and Feedback
 
+## Reproducible selection replay — 2026-11-30
+
+Follow the [manifest example](../README.md#export-and-verify-a-selected-sample-manifest) to export and replay a project. Both commands should succeed on the same catalog. Replay after another matching archive is published should report changed selection.
+
+Feedback:
+
 ## DIODE investigation — 2026-11-30
 
 The [DIODE inspection guide](../docs/datasets/diode.md) includes manual acquisition and exact commands for repeating the overlap check. If you know which release supplied the local intrinsics note, please record its origin here.

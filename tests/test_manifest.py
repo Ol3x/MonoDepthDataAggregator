@@ -1,10 +1,12 @@
 from hashlib import sha256
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
-from ds_utils.manifest import create_manifest, verify_manifest
+from ds_utils.manifest import create_manifest, main, verify_manifest
 from ds_utils.selection import Scope
 from ds_utils.writer import _archive_metadata
 
@@ -38,7 +40,7 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(manifest, create_manifest(roots, rules))
             fallback = create_manifest(roots, {}, default_include=True)
             self.assertEqual([item["source_id"] for item in fallback["samples"]], ["a", "z"])
-            self.assertEqual(create_manifest(roots, {}), {"version": 1, "samples": []})
+            self.assertEqual(create_manifest(roots, {})["samples"], [])
             self.publish(root, "new")
             verify_manifest(manifest, roots)
             with ZipFile(later, "a") as archive:
@@ -48,6 +50,24 @@ class ManifestTests(unittest.TestCase):
             earlier.unlink()
             with self.assertRaises(FileNotFoundError):
                 verify_manifest(manifest, roots)
+
+    def test_replay_detects_newly_selected_source_while_frozen_manifest_verifies(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.publish(root, "original")
+            document = create_manifest({"test": root}, {Scope("test"): True})
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps(document))
+            with patch("config.dataset_paths", {"test": {"std": root}}), patch(
+                "sys.argv", ["manifest", "--replay", str(manifest)]
+            ), patch("sys.stdout"), patch("sys.stderr") as errors:
+                main()
+                self.publish(root, "additional")
+                verify_manifest(document, {"test": root})
+                with self.assertRaises(SystemExit) as caught:
+                    main()
+                self.assertEqual(caught.exception.code, 1)
+                self.assertIn("current selection differs", str(errors.write.call_args))
 
     def test_fails_closed_on_unreadable_catalog(self):
         with TemporaryDirectory() as directory:

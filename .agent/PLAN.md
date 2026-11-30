@@ -1,5 +1,9 @@
 # Living development plan
 
+## Reproducible selection replay — 2026-11-30
+
+Selection replay now records project rules and the input catalog list. Project-specific filtering and preprocessing remain open.
+
 ## DIODE investigation — 2026-11-30
 
 Resolve the DIODE calibration discrepancy with independent RGB correspondences before enabling geometry publication.

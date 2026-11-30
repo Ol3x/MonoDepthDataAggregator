@@ -1,5 +1,9 @@
 # Persistent development log
 
+## Reproducible selection replay — 2026-11-30
+
+Manifest v2 embeds the selection policy and can replay it after a project file changes. Browser startup and export read rules and the default from one project snapshot.
+
 ## DIODE investigation — 2026-11-30
 
 Added a read-only DIODE overlap diagnostic and documented the real depth/mask evidence and calibration ambiguity.
