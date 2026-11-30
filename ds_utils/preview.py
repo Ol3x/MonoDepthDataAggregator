@@ -12,10 +12,14 @@ from .sample import validate_sample_arrays
 def read_preview_arrays(path):
     """Read the four display arrays from a local v1 archive."""
     with ZipFile(path) as archive:
-        arrays = {}
-        for name in ("rgb", "range_m", "rays", "geometry_valid"):
-            with archive.open(f"{name}.npy") as member:
-                arrays[name] = np.load(member, allow_pickle=False)
+        return _read_preview_arrays(archive)
+
+
+def _read_preview_arrays(archive):
+    arrays = {}
+    for name in ("rgb", "range_m", "rays", "geometry_valid"):
+        with archive.open(f"{name}.npy") as member:
+            arrays[name] = np.load(member, allow_pickle=False)
     validate_sample_arrays(**arrays)
     return arrays
 
@@ -23,11 +27,23 @@ def read_preview_arrays(path):
 def sample_figure(*, rgb, range_m, rays, geometry_valid):
     from matplotlib import pyplot as plt
 
-    validate_sample_arrays(rgb=rgb, range_m=range_m, rays=rays, geometry_valid=geometry_valid)
     figure = plt.figure(figsize=(13, 5), layout="constrained")
-    image = figure.add_subplot(131)
-    depth = figure.add_subplot(132, sharex=image, sharey=image)
-    cloud = figure.add_subplot(133, projection="3d", computed_zorder=False)
+    draw_sample(figure, rgb=rgb, range_m=range_m, rays=rays, geometry_valid=geometry_valid)
+    return figure
+
+
+def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
+    """Populate an empty figure and return its pixel-probe callback IDs."""
+    validate_sample_arrays(rgb=rgb, range_m=range_m, rays=rays, geometry_valid=geometry_valid)
+    if stacked:
+        grid = figure.add_gridspec(2, 2, width_ratios=(1, 1.25))
+        image_slot, depth_slot, cloud_slot = grid[0, 0], grid[1, 0], grid[:, 1]
+    else:
+        grid = figure.add_gridspec(1, 3)
+        image_slot, depth_slot, cloud_slot = grid[0, 0], grid[0, 1], grid[0, 2]
+    image = figure.add_subplot(image_slot)
+    depth = figure.add_subplot(depth_slot, sharex=image, sharey=image)
+    cloud = figure.add_subplot(cloud_slot, projection="3d", computed_zorder=False)
     image.imshow(rgb, interpolation="nearest")
     image.set_title("RGB")
     depth.set_facecolor("0.2")
@@ -43,9 +59,19 @@ def sample_figure(*, rgb, range_m, rays, geometry_valid):
     cloud.scatter(*points.T, c=colors, s=1, depthshade=False)
     if indices.size:
         span = np.ptp(points, axis=0)
-        cloud.set_box_aspect(np.maximum(span, max(float(span.max()) * 0.01, 1e-6)))
+        aspect = np.maximum(span, max(float(span.max()) * 0.01, 1e-6))
+        cloud.set_box_aspect(aspect, zoom=0.78 if stacked else 1)
+    elif stacked:
+        cloud.set_box_aspect(None, zoom=0.78)
     cloud.set(xlabel="X right (m)", ylabel="Y down (m)", zlabel="Z forward (m)")
-    cloud.set_title(f"Point cloud ({indices.size:,} points)")
+    if stacked:
+        cloud.set_title("Point cloud")
+        cloud.tick_params(labelsize=8, pad=0)
+        for axis in (cloud.xaxis, cloud.yaxis, cloud.zaxis):
+            axis.label.set_fontsize(8)
+            axis.labelpad = 1
+    else:
+        cloud.set_title(f"Point cloud ({indices.size:,} points)")
 
     markers = [
         axis.plot([], [], marker="+", color="white", markeredgewidth=2, markersize=12)[0]
@@ -56,7 +82,10 @@ def sample_figure(*, rgb, range_m, rays, geometry_valid):
         [], [], [], marker="o", markerfacecolor="none", markeredgecolor="magenta",
         markeredgewidth=2, markersize=9, linestyle="none", zorder=10,
     )
-    status = figure.suptitle("Click RGB or range to inspect a pixel. Escape clears it.")
+    hint = "Click RGB or range to inspect a pixel. Escape clears it."
+    if stacked:
+        hint = "Click RGB or range to inspect a pixel\nEscape clears the probe"
+    status = figure.suptitle(hint, fontsize="small" if stacked else None)
 
     def inspect_pixel(event):
         if event.button != 1 or event.inaxes not in (image, depth):
@@ -74,7 +103,8 @@ def sample_figure(*, rgb, range_m, rays, geometry_valid):
             distance = range_m[row, col]
             x, y, z = rays[row, col] * distance
             point_marker.set_data_3d([x], [y], [z])
-            status.set_text(f"{label}   Range {distance:.3f} m   XYZ ({x:.3f}, {y:.3f}, {z:.3f}) m")
+            separator = "\n" if stacked else "   "
+            status.set_text(f"{label}   Range {distance:.3f} m{separator}XYZ ({x:.3f}, {y:.3f}, {z:.3f}) m")
         else:
             point_marker.set_data_3d([], [], [])
             status.set_text(f"{label}   Missing range")
@@ -85,12 +115,13 @@ def sample_figure(*, rgb, range_m, rays, geometry_valid):
             for marker in markers:
                 marker.set_data([], [])
             point_marker.set_data_3d([], [], [])
-            status.set_text("Click RGB or range to inspect a pixel. Escape clears it.")
+            status.set_text(hint)
             figure.canvas.draw_idle()
 
-    figure.canvas.mpl_connect("button_press_event", inspect_pixel)
-    figure.canvas.mpl_connect("key_press_event", clear_pixel)
-    return figure
+    return (
+        figure.canvas.mpl_connect("button_press_event", inspect_pixel),
+        figure.canvas.mpl_connect("key_press_event", clear_pixel),
+    )
 
 
 def show_sample(**arrays):

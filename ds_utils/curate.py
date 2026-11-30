@@ -1,0 +1,189 @@
+"""Desktop hierarchy and project selection alongside the sample preview."""
+
+import tkinter as tk
+from tkinter import ttk
+
+from matplotlib.backend_bases import key_press_handler
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+from matplotlib.figure import Figure
+
+from .preview import draw_sample
+from .selection import Scope, is_selected, read_rules, update_rule
+from .storage import StoragePreflightError
+
+
+class _CurationWindow:
+    def __init__(self, root, dataset, samples, project, rules, protected_roots, open_sample):
+        self.project = project
+        self.rules = rules
+        self.protected_roots = protected_roots
+        self.open_sample = open_sample
+        self.scopes = {}
+        self.samples = {}
+        self.preview_row = None
+        self.probe_callbacks = ()
+
+        root.title(f"Curate {dataset} — {project}")
+        root.geometry("1280x700")
+        root.minsize(800, 460)
+        panes = ttk.Panedwindow(root, orient="horizontal")
+        panes.pack(fill="both", expand=True)
+        sidebar = ttk.Frame(panes, padding=8)
+        viewer = ttk.Frame(panes, padding=8)
+        panes.add(sidebar, weight=0)
+        panes.add(viewer, weight=1)
+
+        controls = ttk.Frame(sidebar)
+        controls.pack(side="bottom", fill="x", pady=(8, 0))
+        self.rule_label = ttk.Label(controls)
+        self.rule_label.grid(row=0, column=0, columnspan=3, sticky="w")
+        self.buttons = []
+        for column, (label, value) in enumerate([
+            ("Include", True), ("Exclude", False), ("Clear rule", None),
+        ]):
+            button = ttk.Button(controls, text=label, command=lambda value=value: self._edit(value))
+            button.grid(row=1, column=column, sticky="w")
+            self.buttons.append(button)
+
+        listing = ttk.Frame(sidebar)
+        listing.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(listing, columns=("included",), selectmode="browse")
+        self.tree.heading("#0", text="Source hierarchy")
+        self.tree.heading("included", text="Included")
+        self.tree.column("#0", width=270, minwidth=140)
+        self.tree.column("included", width=74, minwidth=64, stretch=False, anchor="center")
+        scrollbar = ttk.Scrollbar(listing, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+
+        self.detail = ttk.Label(viewer, justify="left")
+        self.detail.pack(fill="x")
+        self.preview_error = ttk.Label(viewer, justify="left")
+        self.notice = ttk.Label(viewer, justify="left")
+        self.notice.pack(side="bottom", fill="x")
+        viewer.bind("<Configure>", self._wrap_labels)
+        self.figure = Figure(layout="constrained")
+        self.canvas = FigureCanvasTkAgg(self.figure, master=viewer)
+        self.toolbar = NavigationToolbar2Tk(self.canvas, viewer, pack_toolbar=False)
+        self.toolbar.pack(side="bottom", fill="x")
+        self.canvas.mpl_connect("key_press_event", key_press_handler)
+        self.canvas.get_tk_widget().pack(fill="both", expand=True)
+
+        dataset_row = self._populate(dataset, samples)
+        self._refresh_counts()
+        self.tree.bind("<<TreeviewSelect>>", self._render_selection)
+        self.tree.selection_set(dataset_row)
+        self.tree.focus(dataset_row)
+        self.tree.focus_set()
+
+    def _wrap_labels(self, event):
+        for label in (self.detail, self.preview_error, self.notice):
+            label.configure(wraplength=max(1, event.width - 16))
+
+    def _populate(self, dataset, samples):
+        dataset_scope = Scope(dataset)
+        dataset_row = self.tree.insert("", "end", text=dataset, open=True)
+        self.scopes[dataset_row] = dataset_scope
+        groups = {}
+        for sample in samples:
+            parent = dataset_row
+            for length in range(len(sample.hierarchy) + 1):
+                prefix = sample.hierarchy[:length]
+                scope = Scope(dataset, sample.release, prefix)
+                if scope not in groups:
+                    label = prefix[-1] if prefix else sample.release
+                    groups[scope] = self.tree.insert(parent, "end", text=label)
+                    self.scopes[groups[scope]] = scope
+                parent = groups[scope]
+            label = sample.source_id.rstrip("/").rsplit("/", 1)[-1] or sample.source_id
+            row = self.tree.insert(parent, "end", text=label)
+            self.scopes[row] = Scope(dataset, sample.release, source_id=sample.source_id)
+            self.samples[row] = sample
+        return dataset_row
+
+    def _refresh_counts(self):
+        counts = {row: [0, 0] for row in self.scopes}
+        for row, sample in self.samples.items():
+            scope = self.scopes[row]
+            selected = is_selected(
+                self.rules, scope.dataset, sample.release, sample.hierarchy, sample.source_id
+            )
+            self.tree.set(row, "included", "Yes" if selected else "No")
+            parent = self.tree.parent(row)
+            while parent:
+                counts[parent][0] += selected
+                counts[parent][1] += 1
+                parent = self.tree.parent(parent)
+        for row, (included, total) in counts.items():
+            if total:
+                self.tree.set(row, "included", f"{included}/{total}")
+
+    def _current_row(self):
+        selected = self.tree.selection()
+        return selected[0] if selected else None
+
+    def _refresh_controls(self, row):
+        scope = self.scopes.get(row)
+        explicit = self.rules.get(scope)
+        self.rule_label.configure(text={None: "No rule here", True: "Include rule", False: "Exclude rule"}[explicit])
+        for button, enabled in zip(self.buttons, (scope is not None, scope is not None, explicit is not None)):
+            button.state(["!disabled"] if enabled else ["disabled"])
+
+    def _render_selection(self, _event):
+        row = self._current_row()
+        if row == self.preview_row:
+            return
+        self.preview_row = row
+        self._refresh_controls(row)
+        self.notice.configure(text="")
+        self.preview_error.pack_forget()
+        for callback in self.probe_callbacks:
+            self.canvas.mpl_disconnect(callback)
+        self.probe_callbacks = ()
+        self.figure.clear()
+        self.toolbar.update()
+        sample = self.samples.get(row)
+        if sample is None:
+            scope = self.scopes.get(row)
+            path = (scope.dataset, scope.release, *scope.hierarchy) if scope else ()
+            caption = " / ".join(part for part in path if part is not None)
+            self.detail.configure(text=f"{caption}\nChoose a sample to preview its RGB, range and point cloud.")
+        else:
+            self.detail.configure(text=sample.source_id)
+            try:
+                arrays = self.open_sample(sample)
+            except ValueError as exc:
+                self.preview_error.configure(text=str(exc))
+                self.preview_error.pack(fill="x", after=self.detail)
+            else:
+                self.probe_callbacks = draw_sample(self.figure, **arrays, stacked=True)
+        self.canvas.draw_idle()
+
+    def _edit(self, value):
+        row = self._current_row()
+        if row is None:
+            return
+        try:
+            update_rule(self.project, self.scopes[row], value, protected_roots=self.protected_roots)
+            self.rules = read_rules(self.project)
+        except (OSError, ValueError, StoragePreflightError) as exc:
+            self.notice.configure(text=f"Could not save project\n{exc}")
+            return
+        self._refresh_counts()
+        self._refresh_controls(row)
+        self.notice.configure(text=f"Saved project {self.project.name}")
+
+
+def show_curation(dataset, samples, project, rules, protected_roots, *, open_sample):
+    """Run a desktop session over one published dataset and one project."""
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        raise ValueError(f"Graphical curation needs a desktop display ({exc})") from exc
+    try:
+        _CurationWindow(root, dataset, samples, project, rules, protected_roots, open_sample)
+        root.protocol("WM_DELETE_WINDOW", root.quit)
+        root.mainloop()
+    finally:
+        root.destroy()

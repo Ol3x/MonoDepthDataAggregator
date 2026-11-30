@@ -1,0 +1,116 @@
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import numpy as np
+
+from ds_utils import browse
+from ds_utils.writer import _archive_metadata
+
+
+@unittest.skipUnless(os.environ.get("MDDA_TEST_DESKTOP") == "1", "requires an interactive Tk display")
+class DesktopCurationTests(unittest.TestCase):
+    def test_scope_edits_and_preview_error_recovery(self):
+        import tkinter as tk
+
+        from ds_utils.curate import _CurationWindow
+
+        with TemporaryDirectory() as directory:
+            base = Path(directory)
+            catalog = base / "std"
+            catalog.mkdir()
+            self._archive(catalog, "release A", ["room"], "view", write_arrays=True)
+            self._archive(catalog, "release B", [], "view", write_arrays=False)
+            missing = self._archive(catalog, "release B", [], "missing", write_arrays=True)
+            samples = sorted(
+                browse.published_samples(catalog, "hypersim", report_error=self.fail),
+                key=lambda sample: (sample.release, sample.source_id),
+            )
+            missing.unlink()
+            projects = base / "projects"
+            projects.mkdir()
+            project = projects / "keep.json"
+            root = tk.Tk()
+            self.addCleanup(root.destroy)
+            window = _CurationWindow(
+                root, "hypersim", samples, project, {}, [catalog],
+                lambda sample: browse.read_published_preview(sample, "hypersim"),
+            )
+            root.update()
+            tree = window.tree
+            dataset, = tree.get_children()
+            first, second = tree.get_children(dataset)
+            room, = tree.get_children(first)
+            good, = tree.get_children(room)
+            gone, corrupt = tree.get_children(second)
+
+            def choose(row):
+                tree.see(row)
+                tree.selection_set(row)
+                root.update()
+
+            self.assertEqual(tree.set(dataset, "included"), "0/3")
+            window.buttons[0].invoke()
+            self.assertEqual(tree.set(dataset, "included"), "3/3", window.notice.cget("text"))
+            choose(first)
+            window.buttons[1].invoke()
+            self.assertEqual(tree.set(first, "included"), "0/1")
+            self.assertEqual(tree.set(second, "included"), "2/2")
+            choose(good)
+            self.assertEqual(len(window.figure.axes), 4)
+            window.buttons[0].invoke()
+            self.assertEqual(tree.set(good, "included"), "Yes")
+            window.buttons[2].invoke()
+            self.assertEqual(tree.set(good, "included"), "No")
+
+            choose(gone)
+            self.assertIn("No such file", window.preview_error.cget("text"))
+            self.assertEqual(window.figure.axes, [])
+            choose(corrupt)
+            self.assertIn("rgb.npy", window.preview_error.cget("text"))
+            window.buttons[1].invoke()
+            self.assertEqual(tree.set(corrupt, "included"), "No")
+            self.assertTrue(window.preview_error.winfo_ismapped())
+            choose(good)
+            self.assertFalse(window.preview_error.winfo_ismapped())
+            self.assertEqual(len(window.figure.axes), 4)
+
+            project.write_bytes(b"broken project")
+            window.buttons[0].invoke()
+            self.assertIn("Could not save project", window.notice.cget("text"))
+            self.assertEqual(project.read_bytes(), b"broken project")
+            self.assertEqual(tree.set(good, "included"), "No")
+
+    def _archive(self, catalog, release, hierarchy, source_id, *, write_arrays):
+        name, metadata = _archive_metadata({
+            "dataset": "hypersim", "release": release, "source_id": source_id,
+            "source_path": "test.hdf5", "hierarchy": hierarchy,
+            "adapter_version": "1", "preprocessing": {},
+        })
+        path = catalog / name
+        with ZipFile(path, "w") as archive:
+            archive.writestr("metadata.json", metadata)
+            if write_arrays:
+                arrays = {
+                    "rgb": np.zeros((2, 2, 3), dtype=np.float32),
+                    "range_m": np.full((2, 2), 7, dtype=np.float32),
+                    "rays": np.tile(np.array([0, 0, -1], dtype=np.float32), (2, 2, 1)),
+                    "geometry_valid": np.full((2, 2), True),
+                }
+                for field, array in arrays.items():
+                    with archive.open(f"{field}.npy", "w") as member:
+                        np.save(member, array, allow_pickle=False)
+        return path
+
+
+class CurationArgumentsTests(unittest.TestCase):
+    def test_gui_requires_project_and_full_dataset(self):
+        for options in ([], ["room", "--project", "x"], ["--release", "one", "--project", "x"]):
+            with self.subTest(options=options), patch("sys.argv", ["browse", "hypersim", *options, "--gui"]):
+                with patch("sys.stderr") as errors, self.assertRaises(SystemExit) as caught:
+                    browse.main()
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn("--gui requires --project", "".join(call.args[0] for call in errors.write.call_args_list))

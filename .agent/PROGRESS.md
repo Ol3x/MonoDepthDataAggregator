@@ -1,5 +1,16 @@
 # Persistent development log
 
+## Graphical curation recovery note — 2026-11-30
+
+- Started from clean `97c2e08`. The prior interrupted writer checkpoint is
+  already recovered. The named Micromamba environment passed 70 baseline
+  tests, and Tk opened on the local display. No new feedback was recorded.
+- If interrupted, review the unstaged changes and rerun `micromamba run -n
+  monodepth-data-aggregator python -m unittest discover -s tests -v`. This
+  iteration reads the published archives and edits only temporary project
+  files during verification. Leave dataset storage as configured. The
+  controller owns the Git checkpoint.
+
 ## Flat archive publication recovery — 2026-11-30
 
 - Resumed the interrupted `9ee8300` checkpoint with frame 0 as the only

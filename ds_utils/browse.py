@@ -1,16 +1,23 @@
 """Browse, preview and select published samples by source hierarchy."""
 
 import argparse
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
+import stat
 import sys
 from zipfile import BadZipFile, ZipFile
+from zlib import error as ZlibError
 
-from .preview import read_preview_arrays, show_sample
+from .preview import _read_preview_arrays, show_sample
 from .selection import Scope, is_selected, read_rules, update_rule
 from .storage import StoragePreflightError
 from .writer import _archive_metadata
+
+
+_ARCHIVE_ERRORS = (BadZipFile, EOFError, KeyError, OSError, ValueError, RuntimeError, ZlibError)
 
 
 @dataclass(frozen=True)
@@ -19,6 +26,18 @@ class PublishedSample:
     hierarchy: tuple[str, ...]
     source_id: str
     path: Path
+
+
+@contextmanager
+def _open_catalog_archive(path):
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise ValueError("expected a regular archive file")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("expected a regular archive file")
+        with ZipFile(stream) as archive:
+            yield archive
 
 
 def _read_identity(archive, path, dataset):
@@ -42,14 +61,23 @@ def published_samples(root, dataset, *, report_error):
         if path.suffix != ".zip":
             continue
         try:
-            if path.is_symlink() or not path.is_file():
-                raise ValueError("expected a regular archive file")
-            with ZipFile(path) as archive:
+            with _open_catalog_archive(path) as archive:
                 sample = _read_identity(archive, path, dataset)
-        except (BadZipFile, EOFError, KeyError, OSError, ValueError, RuntimeError) as exc:
+        except _ARCHIVE_ERRORS as exc:
             report_error(path, exc)
             continue
         yield sample
+
+
+def read_published_preview(sample, dataset):
+    """Open a catalog entry again and check its identity before reading arrays."""
+    try:
+        with _open_catalog_archive(sample.path) as archive:
+            if _read_identity(archive, sample.path, dataset) != sample:
+                raise ValueError("catalog identity changed since listing")
+            return _read_preview_arrays(archive)
+    except _ARCHIVE_ERRORS as exc:
+        raise ValueError(f"Cannot preview {sample.path.name}: {exc}") from exc
 
 
 def main():
@@ -59,6 +87,7 @@ def main():
     parser.add_argument("--release", help="only list or open samples from this release")
     parser.add_argument("--open", dest="source_id", help="preview this exact source ID")
     parser.add_argument("--project", type=Path, help="project selection JSON file")
+    parser.add_argument("--gui", action="store_true", help="open the full dataset for graphical curation")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--select", action="store_const", dest="edit", const="select")
     action.add_argument("--exclude", action="store_const", dest="edit", const="exclude")
@@ -69,6 +98,11 @@ def main():
         parser.error("selection edits require --project and cannot be combined with --open")
     if args.sample is not None and not args.edit:
         parser.error("--sample requires a selection edit")
+    if args.gui and (
+        args.project is None or args.edit or args.source_id is not None
+        or args.hierarchy or args.release is not None
+    ):
+        parser.error("--gui requires --project and a dataset without filters or terminal actions")
 
     def report_error(path, error):
         print(f"Browse {path}: {error}", file=sys.stderr)
@@ -78,12 +112,12 @@ def main():
 
         root = dataset_paths[args.dataset]["std"]
         prefix = tuple(args.hierarchy)
+        protected_roots = tuple(
+            path for paths in dataset_paths.values() for path in paths.values()
+        )
         if args.edit:
             scope = Scope(args.dataset, args.release, prefix, args.sample)
             value = {"select": True, "exclude": False, "clear": None}[args.edit]
-            protected_roots = (
-                path for paths in dataset_paths.values() for path in paths.values()
-            )
             update_rule(args.project, scope, value, protected_roots=protected_roots)
             return
         rules = read_rules(args.project) if args.project is not None else None
@@ -95,13 +129,22 @@ def main():
         ]
         if not samples:
             raise ValueError("no matching published samples")
+        samples.sort(key=lambda item: (item.release, item.hierarchy, item.source_id))
+        if args.gui:
+            from .curate import show_curation
+
+            show_curation(
+                args.dataset, samples, args.project, rules, protected_roots,
+                open_sample=lambda sample: read_published_preview(sample, args.dataset),
+            )
+            return
         if args.source_id is not None:
             if len(samples) != 1:
                 raise ValueError("source ID matches multiple releases; specify --release")
-            show_sample(**read_preview_arrays(samples[0].path))
+            show_sample(**read_published_preview(samples[0], args.dataset))
             return
         group = None
-        for sample in sorted(samples, key=lambda item: (item.release, item.hierarchy, item.source_id)):
+        for sample in samples:
             current = (sample.release, *sample.hierarchy)
             if group != current:
                 print(" / ".join(current))
