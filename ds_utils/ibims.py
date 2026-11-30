@@ -16,23 +16,24 @@ from .writer import write_sample
 CORE = Path("m1455541/ibims1_core_raw/ibims1_core_raw")
 
 
+def _core_path(raw, path):
+    resolved = (raw / CORE / path).resolve()
+    if not resolved.is_relative_to(raw):
+        raise ValueError(f"source outside the configured raw root: {path}")
+    return resolved
+
+
 def load_frame(raw, name):
     """Read a core image at native resolution using the authors' evaluation masks."""
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", name):
         raise ValueError("expected an image stem from the core imagelist")
     raw = Path(raw).resolve(strict=True)
 
-    def source(path):
-        resolved = (raw / CORE / path).resolve(strict=True)
-        if not resolved.is_relative_to(raw):
-            raise ValueError(f"source outside the configured raw root: {path}")
-        return resolved
-
-    if name not in source("imagelist.txt").read_text().split():
+    if name not in _core_path(raw, "imagelist.txt").read_text().split():
         raise ValueError(f"{name!r} is absent from the core imagelist")
 
     def image(field, mode):
-        with Image.open(source(f"{field}/{name}.png")) as im:
+        with Image.open(_core_path(raw, f"{field}/{name}.png")) as im:
             if im.format != "PNG" or im.mode != mode or im.size != (640, 480):
                 raise ValueError(f"unexpected {field} encoding or dimensions for {name}")
             return np.array(im)
@@ -40,7 +41,7 @@ def load_frame(raw, name):
     rgb = image("rgb", "RGB").astype(np.float32) / 255
     codes = image("depth", "I;16")
     valid = (codes > 0) & image("mask_invalid", "1") & image("mask_transp", "1")
-    fx, fy, cx, cy = map(float, source(f"calib/{name}.txt").read_text().strip().split(","))
+    fx, fy, cx, cy = map(float, _core_path(raw, f"calib/{name}.txt").read_text().strip().split(","))
     calibration = PinholeIntrinsics(fx, fy, cx - 1, cy - 1)
     row, col = np.indices(codes.shape, dtype=np.float64)
     directions = np.stack(((col - calibration.cx) / fx, (row - calibration.cy) / fy,

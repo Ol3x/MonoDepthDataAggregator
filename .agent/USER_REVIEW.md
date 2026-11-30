@@ -1,5 +1,11 @@
 # Human Evaluation and Feedback
 
+## iBims-1 plane audit — 2026-11-30
+
+Run `micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims_planes corridor_03`. Inspect wall label 5, which should report 49,272 valid pixels and a median residual near 5.004 mm. See the [core-wide audit](../docs/datasets/ibims-1.md#core-wide-plane-audit) for the full check.
+
+Feedback:
+
 ## iBims-1 and real mixed aggregation — 2026-11-30
 
 Run `micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims corridor_01 --check-only`. Expect 306,965 valid pixels. The frame is published locally. To inspect it, run `micromamba run -n monodepth-data-aggregator python -m ds_utils.browse iBims-1 --gui --project projects/ibims-review.json`. See [dataset notes and acquisition](../docs/datasets/ibims-1.md).

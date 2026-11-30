@@ -1,5 +1,9 @@
 # Persistent development log
 
+## iBims-1 plane audit — 2026-11-30
+
+Added a read-only iBims-1 plane audit with JSON records and explicit annotation issue reporting. All 100 core images loaded and 244 released plane equations were evaluated.
+
 ## iBims-1 and real mixed aggregation — 2026-11-30
 
 Published corridor_01 from iBims-1 core raw using one-based source calibration, matching both evaluation masks and scaling Z against released metric plane parameters. Replayed a four-frame iBims-1/Hypersim mixture.

@@ -1,5 +1,9 @@
 # Quality and verification ledger
 
+## iBims-1 plane audit — 2026-11-30
+
+Checked 8,540,098 valid pixel-plane comparisons across 96 annotated images. The median of the 244 plane medians was 0.957 mm, with maximum 5.004 mm. Four additional images had no annotated planes. No missing-equation or input issues arose. All 85 tests passed with desktop checks enabled.
+
 ## iBims-1 and real mixed aggregation — 2026-11-30
 
 Five independent annotated planes across three real images gave median absolute residuals of 0.79–1.86 mm. Published corridor_01 twice through mount preflight and reused the identical archive. Frozen replay verified four archives from two datasets. The 512 × 384 crop gave iBims-1 coverage 0.999313 and Hypersim coverage 1.0. All 84 tests passed with desktop checks enabled.

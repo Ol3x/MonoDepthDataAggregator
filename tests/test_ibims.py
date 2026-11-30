@@ -37,3 +37,26 @@ class IbimsTests(unittest.TestCase):
                                        [10, 10, 10], rtol=1e-6)
             np.testing.assert_equal(arrays["geometry_valid"][0, :4], [False, False, False, True])
             self.assertTrue(np.isnan(arrays["range_m"][0, :3]).all())
+
+    def test_released_plane_frame_and_normalized_distance(self):
+        from unittest.mock import patch
+        from ds_utils.ibims_planes import measure
+
+        with TemporaryDirectory() as directory:
+            raw = Path(directory)
+            folder = raw / CORE / "mask_wall"
+            folder.mkdir(parents=True)
+            Image.fromarray(np.array([[1, 1, 0]], dtype=np.uint8)).save(folder / "sample.png")
+            # 3 * X + 4 * Z(up) + 10 = 0 in release coordinates.
+            (folder / "sample.txt").write_text("3,0,4,10,0.6,0,0.8\n")
+            arrays = dict(rays=np.array([[[0, 1, 0], [0, 0, 1], [1, 0, 0]]]),
+                          range_m=np.array([[2., 3., 4.]]),
+                          geometry_valid=np.array([[True, False, True]]))
+            with patch("ds_utils.ibims_planes.load_frame", return_value=({}, arrays)):
+                report = measure(raw, "sample")
+                self.assertEqual(report["issues"], [])
+                plane, = report["planes"]
+                self.assertEqual(plane["pixels"], 1)
+                self.assertAlmostEqual(plane["median_mm"], 400)
+                (folder / "sample.txt").unlink()
+                self.assertIn("missing equations", measure(raw, "sample")["issues"][0])

@@ -29,3 +29,25 @@ micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims corridor_01
 ```
 
 To publish, replace `--check-only` with the confirmed mount arguments described in the README for the configured iBims-1 standardized directory. Repeating an identical conversion reuses the archive. Use `python -m ds_utils.browse iBims-1` to list published entries.
+
+## Core-wide plane audit
+
+From the checkout, run the read-only diagnostic on the configured extraction.
+Supply one or more image stems to restrict the check. Each JSON line records
+one image, the count of valid pixels, annotation issues, and per-plane median
+and 95th-percentile absolute distances in millimeters. The calculation divides
+by the plane normal's length. The command exits unsuccessfully if it detects
+a missing equation for a labeled region or another input issue.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims_planes > planes.jsonl
+```
+
+The 2026-11-30 run read all 100 listed images. Of these, 96 had at least one
+annotated plane. All 244 floor, wall and table equations had valid labeled
+points, totaling 8,540,098 pixel-plane comparisons. Across the 244 plane
+medians (each plane weighted equally), the median was 0.957 mm and the 95th
+percentile was 2.148 mm. The highest median was 5.004 mm for wall label 5 of
+corridor_03 (49,272 valid pixels, within-plane 95th percentile 16.518 mm).
+These results characterize annotated planar regions. Surfaces without plane
+annotations and absolute sensor accuracy remain outside this check.

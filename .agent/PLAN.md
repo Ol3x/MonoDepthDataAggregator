@@ -1,5 +1,9 @@
 # Living development plan
 
+## iBims-1 plane audit — 2026-11-30
+
+Completed the iBims-1 core-wide plane check. Outstanding geometry work includes the DIODE independent registration and NYUv2 depth frame.
+
 ## iBims-1 and real mixed aggregation — 2026-11-30
 
 First real two-dataset mixture verified. Extend independent geometry checks to more iBims-1 samples and preserve separate annotation layers where the schema supports them.
