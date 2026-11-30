@@ -1,5 +1,9 @@
 # Quality and verification ledger
 
+## Source distribution verification — 2026-11-30
+
+The expanded source-package fixture reproduced a missing tools/check_diode_overlap.py. After including it, the source archive built a wheel offline, installed into an empty target, and imported each packaged module from that target in isolated Python mode. Dependencies came from the existing dedicated environment. All 85 tests passed with desktop checks enabled.
+
 ## iBims-1 plane audit — 2026-11-30
 
 Checked 8,540,098 valid pixel-plane comparisons across 96 annotated images. The median of the 244 plane medians was 0.957 mm, with maximum 5.004 mm. Four additional images had no annotated planes. No missing-equation or input issues arose. All 85 tests passed with desktop checks enabled.

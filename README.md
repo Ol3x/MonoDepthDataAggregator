@@ -25,7 +25,8 @@ If your installation provides Micromamba, replace `mamba env create` with
 
 The environment installs NumPy for sample validation. The tests need no
 dataset or local configuration. The packaging test builds archives in a
-temporary directory using the environment's build tools. To check the installed
+temporary directory using the environment's build tools, installs the resulting
+wheel there, and imports its public modules from outside the checkout. To check the installed
 geometry module, run this from outside the checkout using the same environment.
 
 ```bash

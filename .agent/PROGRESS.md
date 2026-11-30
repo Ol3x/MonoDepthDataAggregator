@@ -1,5 +1,9 @@
 # Persistent development log
 
+## Source distribution verification — 2026-11-30
+
+Included the documented DIODE diagnostic in source distributions. The packaging regression now checks all dataset notes, public modules and test files, including the Polyscope viewer.
+
 ## iBims-1 plane audit — 2026-11-30
 
 Added a read-only iBims-1 plane audit with JSON records and explicit annotation issue reporting. All 100 core images loaded and 244 released plane equations were evaluated.

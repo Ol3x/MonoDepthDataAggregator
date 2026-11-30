@@ -1,5 +1,11 @@
 # Human Evaluation and Feedback
 
+## Source distribution verification — 2026-11-30
+
+Run `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_packaging.py -v`. Expect an offline build, temporary wheel installation and passing import checks.
+
+Feedback:
+
 ## iBims-1 plane audit — 2026-11-30
 
 Run `micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims_planes corridor_03`. Inspect wall label 5, which should report 49,272 valid pixels and a median residual near 5.004 mm. See the [core-wide audit](../docs/datasets/ibims-1.md#core-wide-plane-audit) for the full check.

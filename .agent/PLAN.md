@@ -1,5 +1,9 @@
 # Living development plan
 
+## Source distribution verification — 2026-11-30
+
+Source-package checks now include current dataset notes, diagnostics and adapter modules. Online environment resolution and automated CI remain open.
+
 ## iBims-1 plane audit — 2026-11-30
 
 Completed the iBims-1 core-wide plane check. Outstanding geometry work includes the DIODE independent registration and NYUv2 depth frame.

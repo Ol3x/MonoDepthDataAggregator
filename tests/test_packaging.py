@@ -22,38 +22,16 @@ BUILD_TOOLS = ("pip", "setuptools", "wheel")
 )
 class PackagingTests(unittest.TestCase):
     def test_source_archive_can_build_core_wheel_without_local_config(self):
-        inputs = (
-            "LICENSE",
-            "MANIFEST.in",
-            "README.md",
-            "config.py",
-            "config_local.example.py",
-            "docs/sample-contract-v1.md",
-            "docs/datasets/nyu-depth-v2.md",
-            "docs/datasets/hypersim.md",
-            "ds_utils/__init__.py",
-            "ds_utils/geometry.py",
-            "ds_utils/sample.py",
-            "ds_utils/storage.py",
-            "ds_utils/writer.py",
-            "ds_utils/hypersim.py",
-            "ds_utils/ibims.py",
-            "ds_utils/ibims_planes.py",
-            "ds_utils/preview.py",
-            "ds_utils/browse.py",
-            "ds_utils/curate.py",
-            "ds_utils/selection.py",
-            "ds_utils/manifest.py",
-            "ds_utils/aggregate.py",
-            "environment.yml",
-            "pyproject.toml",
-            "tests/test_config.py",
-            "tests/test_geometry.py",
-            "tests/test_packaging.py",
-            "tests/test_sample.py",
-            "tests/test_storage.py",
-            "tests/test_writer.py",
-        )
+        modules = {
+            str(path.relative_to(ROOT)) for path in (ROOT / "ds_utils").glob("*.py")
+            if path.name != "ds_utils.py"
+        }
+        inputs = {
+            "LICENSE", "MANIFEST.in", "README.md", "config.py", "config_local.example.py",
+            "environment.yml", "pyproject.toml", "tools/check_diode_overlap.py", *modules,
+            *(str(path.relative_to(ROOT)) for path in ROOT.glob("docs/**/*.md")),
+            *(str(path.relative_to(ROOT)) for path in ROOT.glob("tests/test_*.py")),
+        }
         with TemporaryDirectory() as workdir:
             source = Path(workdir) / "source"
             dist = Path(workdir) / "dist"
@@ -85,27 +63,29 @@ class PackagingTests(unittest.TestCase):
             (archive,) = dist.glob("*.whl")
             with zipfile.ZipFile(archive) as wheel:
                 contents = set(wheel.namelist())
-            modules = {name for name in contents if name.endswith(".py")}
-            self.assertEqual(
-                modules,
-                {
-                    "ds_utils/__init__.py",
-                    "ds_utils/geometry.py",
-                    "ds_utils/sample.py",
-                    "ds_utils/storage.py",
-                    "ds_utils/writer.py",
-                    "ds_utils/hypersim.py",
-                    "ds_utils/ibims.py",
-                    "ds_utils/ibims_planes.py",
-                    "ds_utils/preview.py",
-                    "ds_utils/browse.py",
-                    "ds_utils/curate.py",
-                    "ds_utils/selection.py",
-                    "ds_utils/manifest.py",
-                    "ds_utils/aggregate.py",
-                },
-            )
+            self.assertEqual({name for name in contents if name.endswith(".py")}, modules)
             self.assertTrue(any(name.endswith("/licenses/LICENSE") for name in contents))
+
+            installed = Path(workdir) / "installed"
+            self.run_python(
+                "-m", "pip", "install", "--no-index", "--no-deps", "--no-cache-dir",
+                "--target", str(installed), str(archive), cwd=dist,
+            )
+            # Isolated mode removes the checkout and PYTHONPATH. Prefer the fresh
+            # wheel over any older library installed in the build environment.
+            self.run_python(
+                "-c",
+                "import importlib, pathlib, sys\n"
+                "root = pathlib.Path(sys.argv[1])\n"
+                "sys.path.insert(0, str(root))\n"
+                "for name in sys.argv[2:]:\n"
+                "    module = importlib.import_module(name)\n"
+                "    assert pathlib.Path(module.__file__).is_relative_to(root), module.__file__",
+                str(installed),
+                *(name.removesuffix(".py").replace("/", ".") for name in sorted(modules)
+                  if not name.endswith("__init__.py")),
+                cwd=dist,
+            )
 
     def run_python(self, *args, cwd):
         process = subprocess.run(
