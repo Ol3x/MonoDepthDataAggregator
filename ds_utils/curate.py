@@ -67,7 +67,19 @@ class _CurationWindow:
             line_height = ui_font.metrics("linespace")
             ui_font.configure(size=round(size * 22 / line_height))
         body_font = font.nametofont("TkDefaultFont", root=root)
-        ttk.Style(root).configure("Treeview", rowheight=body_font.metrics("linespace") + 8)
+        style = ttk.Style(root)
+        style.theme_use("clam")
+        style.configure(".", background="#24272e", foreground="#e1e4e8")
+        style.configure("TFrame", background="#24272e")
+        style.configure("TLabel", background="#24272e", foreground="#e1e4e8")
+        style.configure("TButton", background="#383d47", foreground="#f0f2f5", padding=6)
+        style.map("TButton", background=[("active", "#4a5260")])
+        style.configure(
+            "Treeview", background="#1d2026", fieldbackground="#1d2026",
+            foreground="#e1e4e8", rowheight=body_font.metrics("linespace") + 8,
+        )
+        style.configure("Treeview.Heading", background="#30353e", foreground="#f0f2f5")
+        style.map("Treeview", background=[("selected", "#405d78")], foreground=[("selected", "#ffffff")])
         panes = ttk.Panedwindow(root, orient="horizontal")
         panes.pack(fill="both", expand=True)
         sidebar = ttk.Frame(panes, padding=8)
@@ -107,8 +119,9 @@ class _CurationWindow:
         self.notice = ttk.Label(viewer, justify="left")
         self.notice.pack(side="bottom", fill="x")
         viewer.bind("<Configure>", self._wrap_labels)
-        self.figure = Figure(layout="constrained")
+        self.figure = Figure(layout="constrained", facecolor="#24272e")
         self.canvas = FigureCanvasTkAgg(self.figure, master=viewer)
+        self.canvas.get_tk_widget().configure(background="#24272e", highlightthickness=0)
         self.toolbar = NavigationToolbar2Tk(self.canvas, viewer, pack_toolbar=False)
         self.toolbar.pack(side="bottom", fill="x")
         self.canvas.mpl_connect("key_press_event", key_press_handler)
@@ -236,6 +249,9 @@ class _CurationWindow:
             depth_axis = self.figure.add_subplot(cell[0, 1])
             rgb_axis._mdda_sample = sample
             depth_axis._mdda_sample = sample
+            for axis in (rgb_axis, depth_axis):
+                axis.set_facecolor("#24272e")
+                axis.title.set_color("#e1e4e8")
             rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
             rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], fontsize=8)
             rgb_axis.set_axis_off()
