@@ -4,6 +4,34 @@ This file is maintained jointly by the development agent and the user.
 
 ## Latest development session
 
+2026-11-30 — The Linux output preflight now checks that `std` or `std_viz`
+would land on the intended device, outside every configured raw tree, with
+write permission and enough available space. It leaves absent destinations
+absent. All 42 tests passed, and the installed API was exercised on live
+writable and read-only mounts.
+
+Optional reproduction from the repository root with the project environment
+already created.
+
+```bash
+mamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_storage.py -v
+```
+
+Expect 12 passing tests on Linux. To inspect an actual destination, use the exact
+`findmnt` and Python commands in [Check an output volume on Linux](../README.md#check-an-output-volume-on-linux).
+First identify the intended volume, then fill in its confirmed mount values and
+run the example from the checkout. Repeat with `std_viz` and its intended volume
+if that role is on a different filesystem. The example prints the verified
+destination or explains the first failed check.
+
+The preflight covers the current Linux mount namespace and space at the time
+of the check. Writer integration, quota and write-time failures remain pending.
+Environment creation used cached packages and a temporary Micromamba root
+because the default home registration is blocked in the sandbox. No new feedback
+questions this session. The existing NYU crop and RDR2 questions remain open.
+
+## Previous development session — spatial array validation
+
 2026-11-30 — The library now checks the v1 spatial arrays for common shape,
 dtype, valid RGB, positive finite metric range at valid pixels, and finite
 forward unit rays. It also checks that an observed pixel cannot be marked

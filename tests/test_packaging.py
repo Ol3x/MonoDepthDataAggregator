@@ -33,12 +33,14 @@ class PackagingTests(unittest.TestCase):
             "ds_utils/__init__.py",
             "ds_utils/geometry.py",
             "ds_utils/sample.py",
+            "ds_utils/storage.py",
             "environment.yml",
             "pyproject.toml",
             "tests/test_config.py",
             "tests/test_geometry.py",
             "tests/test_packaging.py",
             "tests/test_sample.py",
+            "tests/test_storage.py",
         )
         with TemporaryDirectory() as workdir:
             source = Path(workdir) / "source"
@@ -73,7 +75,13 @@ class PackagingTests(unittest.TestCase):
                 contents = set(wheel.namelist())
             modules = {name for name in contents if name.endswith(".py")}
             self.assertEqual(
-                modules, {"ds_utils/__init__.py", "ds_utils/geometry.py", "ds_utils/sample.py"}
+                modules,
+                {
+                    "ds_utils/__init__.py",
+                    "ds_utils/geometry.py",
+                    "ds_utils/sample.py",
+                    "ds_utils/storage.py",
+                },
             )
             self.assertTrue(any(name.endswith("/licenses/LICENSE") for name in contents))
 

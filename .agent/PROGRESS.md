@@ -1,6 +1,18 @@
 # Persistent development log
 
 ## Resume checkpoint
+- Branch `autonomous-development`, starting HEAD `3b4fe0b`. The worktree was clean at the start. There were no new answers or defects in USER_REVIEW.md. The controller owns the Git checkpoint.
+- Resume at the [storage preflight](../README.md#check-an-output-volume-on-linux) and its [evidence](QUALITY.md#2026-11-30-output-storage-preflight-evidence). Next exercise a bounded synthetic writer with confined child writes and recovery tests. If interrupted, inspect the unstaged diff and rerun the focused storage and packaging tests. This iteration creates no dataset state to recover.
+
+## 2026-11-30 — Output storage preflight
+
+- Added an installable read-only Linux API that uses the opened directory's mount ID to check independently confirmed mount values, including at stacked mount points. It rechecks configured raw roots, permissions and capacity before returning the resolved output path.
+- Review reproduced a same-mount ancestor redirection between resolution and open. The fix compares the kernel path of the opened directory with the resolved prefix. Retained the test. Callers still need to guard future filesystem writes throughout their lifetime.
+- All 42 tests passed in Micromamba, including the source-to-wheel packaging test. In a fresh environment the extracted archive passed the same suite under optimized Python. The installed API checked real Linux mount data and confirmed that missing output paths stay absent. Both configured NYU output roles rejected a deliberately mismatched expected mount. Data access was read-only.
+- Six configured raw roots were still readable. RDR2 remains absent with the expected device unconfirmed. No formatter, real-data geometry or visualization ran.
+
+## Previous checkpoint — spatial array validation
+
 - Branch `autonomous-development`, starting HEAD `ee101ab`. The initial worktree was clean. No new answers or reported defects were recorded in USER_REVIEW.md. The controller can checkpoint the reviewed changes directly from the worktree.
 - Resume with the [array validator example](../README.md#validate-a-sample) and [validation evidence](QUALITY.md#2026-11-30-spatial-array-validation-evidence). Next implement runtime storage checks using temporary fixtures before enabling any writer. The [NYU audit](../docs/datasets/nyu-depth-v2.md) still governs the labeled depth frame and pixel convention.
 
