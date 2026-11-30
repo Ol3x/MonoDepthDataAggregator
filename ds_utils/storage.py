@@ -181,9 +181,9 @@ def _verified_output(
     expected_source: str,
     expected_mount_root: str | Path,
     minimum_free_bytes: int,
-    for_write: bool = False,
+    entry_name: str | None = None,
 ) -> Iterator[tuple[Path, int]]:
-    """Hold the verified directory open for the lifetime of an operation."""
+    """Verify the output tree, or hold its directory open for a single flat write."""
     if sys.platform != "linux":
         raise StoragePreflightError("Output preflight requires Linux procfs mount information.")
     output_path = _absolute(destination, "destination")
@@ -195,13 +195,17 @@ def _verified_output(
         raise ValueError("expected_source must name the intended mount source")
     if type(minimum_free_bytes) is not int or minimum_free_bytes < 1:
         raise ValueError("minimum_free_bytes must be a positive integer")
+    if entry_name is not None and (
+        not entry_name or entry_name in {".", ".."} or "/" in entry_name or "\0" in entry_name
+    ):
+        raise ValueError("entry_name must be a single filename")
 
     output, existing = _resolve_directory(output_path)
-    if for_write and output != existing:
+    if entry_name is not None and output != existing:
         raise StoragePreflightError(f"Output directory {output} must already exist")
     with ExitStack() as directories:
         try:
-            fd = directories.enter_context(_open_directory(existing, readable=for_write))
+            fd = directories.enter_context(_open_directory(existing, readable=entry_name is not None))
             mounts = _read_mounts()
             mount = _mount_for_fd(fd, mounts)
             if (mount.target, mount.source, mount.root) != expected_identity:
@@ -209,7 +213,12 @@ def _verified_output(
                     f"Expected mount {expected_target} from {expected_source} (root {expected_root})"
                     f" for {output}, found {mount.target} from {mount.source} (root {mount.root})"
                 )
-            if any(output in entry.target.parents for entry in mounts.values()):
+            if entry_name is not None:
+                # The flat writer uses an anonymous file and this exact direct child.
+                entry_path = output / entry_name
+                if any(entry.target.is_relative_to(entry_path) for entry in mounts.values()):
+                    raise StoragePreflightError(f"Output file {entry_path} intersects a nested mount")
+            elif any(output in entry.target.parents for entry in mounts.values()):
                 raise StoragePreflightError(f"Output {output} contains a nested mount")
             _check_raw_roots(output, mount, raw_paths, mounts)
 

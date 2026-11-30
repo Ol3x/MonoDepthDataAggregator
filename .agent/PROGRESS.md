@@ -1,5 +1,18 @@
 # Persistent development log
 
+## Flat archive publication recovery — 2026-11-30
+
+- Started from clean `d9ec09c`. The existing frame 0 is the only published
+  Hypersim archive at the baseline. The request for frames 1 and 2 failed
+  at frame 1 with the nested mount error.
+- If interrupted, inspect the unstaged diff and rerun
+  `XDG_CACHE_HOME=/tmp/monodepth-process-cache micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v`.
+  To resume publication, confirm the same configured mount and rerun the
+  explicit list `1 2` using the README commands. The writer can reuse any
+  identical archive already linked. Preserve older archives and investigate
+  any conflict before proceeding. A partially written anonymous file is
+  reclaimed when the process exits.
+
 ## Explicit Hypersim frame lists — 2026-11-30
 
 - Started from clean HEAD `88e3b66`. No new feedback or defects were recorded.

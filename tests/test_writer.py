@@ -15,7 +15,9 @@ from zipfile import ZipFile
 import numpy as np
 
 from ds_utils import writer
-from ds_utils.storage import StoragePreflightError, _mount_id, _open_directory, _read_mounts
+from ds_utils.storage import (
+    StoragePreflightError, _Mount, _mount_id, _open_directory, _read_mounts, preflight_output,
+)
 from ds_utils.writer import SampleConflictError, SampleWriteError, write_sample
 
 
@@ -217,6 +219,57 @@ class SampleWriterTests(unittest.TestCase):
         self.assertFalse(missing.exists())
         self.assertEqual(list(self.output.iterdir()), [])
         self.assertEqual(list(self.raw.iterdir()), [self.source])
+
+    def test_flat_publication_leaves_unrelated_nested_mount_alone(self):
+        sibling = self.output / "other"
+        sibling.mkdir()
+        sentinel = sibling / "untouched"
+        sentinel.write_bytes(b"other filesystem")
+        mounts = _read_mounts()
+        mounts[-1] = _Mount(sibling, "/dev/other", Path("/"), "1:2")
+
+        with patch("ds_utils.storage._read_mounts", return_value=mounts):
+            identity = {key: self.options[key] for key in (
+                "raw_roots", "expected_mount", "expected_source", "expected_mount_root",
+            )}
+            with self.assertRaisesRegex(StoragePreflightError, "contains a nested mount"):
+                preflight_output(self.output, minimum_free_bytes=1, **identity)
+            published = self.write()
+            self.assertEqual(self.write(), published)
+
+        self.assertEqual(published.name, _EXPECTED_FILENAME)
+        with ZipFile(published) as archive:
+            self.assertIsNone(archive.testzip())
+        self.assertEqual(sentinel.read_bytes(), b"other filesystem")
+        self.assertEqual(list(sibling.iterdir()), [sentinel])
+
+    def test_preflight_rejects_mount_at_archive_path(self):
+        path = self.output / _EXPECTED_FILENAME
+        path.write_bytes(b"mounted entry")
+        mounts = _read_mounts()
+        mounts[-1] = _Mount(path, "/dev/other", Path("/archive"), "1:2")
+        with (
+            patch("ds_utils.storage._read_mounts", return_value=mounts),
+            patch("ds_utils.writer._write_archive") as write_archive,
+        ):
+            with self.assertRaisesRegex(StoragePreflightError, "intersects a nested mount"):
+                self.write()
+            write_archive.assert_not_called()
+        self.assertEqual(path.read_bytes(), b"mounted entry")
+
+    def test_retry_rejects_archive_on_a_mount_appearing_after_preflight(self):
+        path = self.write()
+        original = path.read_bytes()
+
+        def mount_id(fd):
+            if os.path.samestat(os.fstat(fd), path.stat()):
+                return -1
+            return _mount_id(fd)
+
+        with patch("ds_utils.writer._mount_id", side_effect=mount_id):
+            with self.assertRaisesRegex(StoragePreflightError, "is on another mount"):
+                self.write()
+        self.assertEqual(path.read_bytes(), original)
 
     def test_replaced_destination_is_detected_before_publication(self):
         old_output = self.raw / "old-std"

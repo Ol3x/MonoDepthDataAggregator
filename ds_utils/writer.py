@@ -107,6 +107,8 @@ def _matches_existing(stream, directory: int, name: str) -> bool:
     # Inspect the inode without opening a symlink, device, or named pipe for I/O.
     fd = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
     try:
+        if _mount_id(fd) != _mount_id(directory):
+            raise StoragePreflightError(f"Existing archive {name} is on another mount")
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_size != stream.tell():
             return False
@@ -172,7 +174,7 @@ def write_sample(
         expected_source=expected_source,
         expected_mount_root=expected_mount_root,
         minimum_free_bytes=budget + _ARCHIVE_OVERHEAD_BYTES,
-        for_write=True,
+        entry_name=name,
     ) as (output, directory):
         try:
             fd = os.open(".", os.O_TMPFILE | os.O_RDWR, 0o644, dir_fd=directory)
