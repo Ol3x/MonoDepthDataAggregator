@@ -1,5 +1,9 @@
 # Living development plan
 
+## DIODE coupled rotation — 2026-11-30
+
+A fixed rotation at fx=fy=1332 transferred to three other scans for one horizontal filename step at elevation field 000. Next, test range versus axial depth on independently registered, source-valid correspondences with appreciable predicted axial change. Absolute scale and release calibration still need independent evidence before publication.
+
 ## DIODE rotation fit — 2026-11-30
 
 A pure-pitch fit transferred across two scans. Pure yaw still leaves double-digit median pixel errors. Investigate crop generation or use a rotation model that permits coupled axes before drawing conclusions about horizontal calibration. Keep depth quantity and metric scale as separate publication gates.

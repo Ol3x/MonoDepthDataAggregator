@@ -1,5 +1,23 @@
 # Human Evaluation and Feedback
 
+## DIODE coupled rotation — 2026-11-30
+
+The RGB overlap diagnostic can fit a three-axis rotation on one scan and apply it unchanged to another. At fixed fx=fy=1332, three transfer scans had median pixel errors between 0.43 and 0.53. The [dataset notes](../docs/datasets/diode.md#transferring-a-coupled-rotation-across-scans) give the sample IDs and limits. Depth quantity and metric scale remain open.
+
+Optional replay from the checkout with the configured extraction (already verified):
+
+```bash
+export XDG_CACHE_HOME=/tmp/mdda-session-cache
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors"
+val="$raw/val/val/outdoor/scene_00022/scan_00193/00022_00193_outdoor"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "${train}_100_000.png" "${train}_120_000.png" fit-3d --fx 1332 --fy 1332 --test-pair "${val}_000_000.png" "${val}_020_000.png"
+```
+
+Expect a source-to-target rotation matrix, 27/31 training matches and 107/109 transfer matches within two pixels. The earlier request for the local intrinsics note's origin remains open.
+
+Feedback:
+
 ## DIODE rotation fit — 2026-11-30
 
 The overlap tool can estimate the active focal length and pitch or yaw directly from two RGB crops. On a separate outdoor scan the indoor pitch estimate predicted 87/89 matched corners within two pixels. The indoor yaw estimate predicted 2/109. Calibration, depth interpretation and metric scale remain open.

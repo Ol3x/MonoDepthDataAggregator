@@ -129,6 +129,52 @@ def fit_axis_rotation(source, target, axis):
     return best
 
 
+def _unit_bearings(pixels, fx, fy):
+    """Rectilinear DIODE hypothesis with principal point (512, 384)."""
+    if not np.isfinite([fx, fy]).all() or min(fx, fy) <= 0:
+        raise ValueError("Expected positive finite focal lengths")
+    xy = (pixels - [512, 384]) / [fx, fy]
+    rays = np.column_stack((xy, np.ones(len(xy))))
+    return rays / np.linalg.norm(rays, axis=1, keepdims=True)
+
+
+def _rotation_errors(bearings, target, rotation, fx, fy):
+    rotated = bearings @ rotation.T
+    with np.errstate(divide="ignore", invalid="ignore"):
+        pixels = rotated[:, :2] / rotated[:, 2:] * [fx, fy] + [512, 384]
+    return np.where(rotated[:, 2] > 0, np.linalg.norm(pixels - target, axis=1), np.inf)
+
+
+def fit_rotation_3d(source, target, fx, fy):
+    """Estimate a proper source-to-target rotation at fixed intrinsics."""
+    a, b = _unit_bearings(source, fx, fy), _unit_bearings(target, fx, fy)
+    keep = np.ones(len(a), dtype=bool)
+    for _ in range(5):
+        covariance = b[keep].T @ a[keep]
+        if np.linalg.matrix_rank(covariance) < 2:
+            raise ValueError("Distinct bearing directions needed to constrain a rotation")
+        u, _, vt = np.linalg.svd(covariance)
+        # Reflection is outside the camera rotation model.
+        if np.linalg.det(u @ vt) < 0:
+            u[:, -1] *= -1
+        rotation = u @ vt
+        errors = _rotation_errors(a, target, rotation, fx, fy)
+        median = np.median(errors)
+        if not np.isfinite(median):
+            raise ValueError("Too few forward projections to estimate rotation")
+        deviation = np.median(abs(errors - median))
+        inliers = errors <= max(2, median + 3 * deviation)
+        if np.array_equal(inliers, keep):
+            break
+        keep = inliers
+    return rotation, errors
+
+
+def _report_matches(errors):
+    print(f"{len(errors)} RGB matches, median error={np.median(errors):.2f} px, "
+          f"within 2 px={np.count_nonzero(errors <= 2)}/{len(errors)}")
+
+
 def compare(first, second, angle_deg, axis, fx=886.81, fy=927.06):
     """Test a specified single-axis rotation between views sharing a scanner center."""
     rgb_a, depth_a, mask_a = load_crop(first)
@@ -154,7 +200,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("first", type=Path)
     parser.add_argument("second", type=Path)
-    parser.add_argument("axis", choices=("yaw", "pitch"))
+    parser.add_argument("axis", choices=("yaw", "pitch", "fit-3d"),
+                        help="single rotation axis, or fit a 3D rotation at fixed --fx and --fy")
     parser.add_argument("angle", type=float, nargs="?", help="signed source-to-target ray rotation in degrees")
     parser.add_argument("--fx", type=float, help="horizontal focal length (default 886.81)")
     parser.add_argument("--fy", type=float, help="vertical focal length (default 927.06)")
@@ -163,7 +210,30 @@ if __name__ == "__main__":
                       help="estimate the active focal length and rotation using only RGB matches")
     mode.add_argument("--rgb-matches", action="store_true",
                       help="report pixel reprojection errors on independently matched RGB corners")
+    parser.add_argument("--test-pair", nargs=2, type=Path, metavar=("SOURCE", "TARGET"),
+                        help="score the frozen fit-3d rotation on another ordered RGB pair")
     args = parser.parse_args()
+    if args.axis == "fit-3d":
+        if (args.fx is None or args.fy is None or args.angle is not None
+                or args.fit_rotation or args.rgb_matches):
+            parser.error("fit-3d requires --fx and --fy and takes no angle or single-axis mode")
+        try:
+            a, b = rgb_matches(args.first, args.second)
+            rotation, errors = fit_rotation_3d(a, b, args.fx, args.fy)
+            print("Source-to-target rotation (+X right, +Y down, +Z forward):")
+            print(np.array2string(rotation, precision=9))
+            print("Fit:", end=" ")
+            _report_matches(errors)
+            if args.test_pair:
+                a, b = rgb_matches(*args.test_pair)
+                bearings = _unit_bearings(a, args.fx, args.fy)
+                print("Transfer:", end=" ")
+                _report_matches(_rotation_errors(bearings, b, rotation, args.fx, args.fy))
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"RGB registration: {exc}\n")
+        parser.exit()
+    if args.test_pair:
+        parser.error("--test-pair requires fit-3d")
     if args.fit_rotation:
         if any(value is not None for value in (args.angle, args.fx, args.fy)):
             parser.error("--fit-rotation takes no angle or focal length")
@@ -182,8 +252,7 @@ if __name__ == "__main__":
                 errors = reprojection_errors(a, b, args.angle, args.axis, fx, fy)
         except (OSError, ValueError) as exc:
             parser.exit(1, f"RGB registration: {exc}\n")
-        print(f"{len(a)} RGB matches, median error={np.median(errors):.2f} px, "
-              f"within 2 px={np.count_nonzero(errors <= 2)}/{len(a)}")
+        _report_matches(errors)
         parser.exit()
     count, rgb, radial, axial = compare(args.first, args.second, args.angle, args.axis, fx, fy)
     print(f"{count} pixels, RGB MAE={rgb:.2f}/255, median discrepancy: range={radial:.5f}, Z={axial:.5f}")

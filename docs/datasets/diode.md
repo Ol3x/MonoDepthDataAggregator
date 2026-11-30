@@ -76,3 +76,30 @@ Measured on 2026-11-30. Both fits used train/indoors scene 00000 scan 00000. Bot
 | Yaw | 1852 | 14.579010 | 21.76 | 3/31 | 12.03 | 2/109 |
 
 Pitch transfer supports subpixel median registration for these textured corners. Focal length and angle trade off. For example, fitting the outdoor validation pitch pair itself gave 1316 px and 20.074187°, also with 87/89 within two pixels. The angle digits above allow replay of the grid score. Yaw has large residuals even on the training pair, leaving horizontal calibration unresolved. Crop-generation evidence or a more general rotation model checked across scans is still needed. This RGB-only experiment establishes neither the depth quantity nor metric scale.
+
+## Transferring a coupled rotation across scans
+
+The `fit-3d` diagnostic tests whether two ordered crops share a scanner center and can be registered by one rotation with fixed rectilinear intrinsics. It requires both focal lengths and assumes zero-based principal point (512, 384). It converts matched RGB corners to unit bearings and fits a proper 3D rotation by least squares on the directions. Starting with all matches, it runs up to five fits. Each refit uses corners whose last pixel error was at most the larger of two pixels and the median plus three median absolute deviations. The printed matrix acts on a source column vector in the framework camera axes. Both summary scores include every original match. The optional test pair uses the fitted matrix directly.
+
+From the repository root, replay the fit on the indoor training scan and score the outdoor validation scan:
+
+```bash
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors"
+val="$raw/val/val/outdoor/scene_00022/scan_00193/00022_00193_outdoor"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py \
+  "${train}_100_000.png" "${train}_120_000.png" fit-3d --fx 1332 --fy 1332 \
+  --test-pair "${val}_000_000.png" "${val}_020_000.png"
+```
+
+Measured on 2026-11-30. Each row fits its own rotation to the same 31 training matches and applies it to the same 109 validation matches. The square-pixel candidate takes its focal length from the earlier vertical pitch fit. Both scans had already been used to evaluate single-axis models.
+
+| Fixed fx, fy (px) | Training median (px) | Training within 2 px | Transfer median (px) | Transfer within 2 px |
+|---|---:|---:|---:|---:|
+| 886.81, 927.06 | 5.50 | 8/31 | 6.52 | 12/109 |
+| 1241.534, 1297.884 | 0.86 | 19/31 | 0.90 | 84/109 |
+| 1332, 1332 | 0.37 | 27/31 | 0.53 | 107/109 |
+
+We froze the 1332-pixel candidate and its indoor training rotation for two additional horizontal pairs. In each scan we used the first available pair with the last filename field 000 and a positive step of 20 in the preceding field. Train/outdoor scene 00007 scan 00082 (010_000 → 030_000) gave 0.43 px median and 76/77 within two pixels. Val/indoors scene 00019 scan 00183 (040_000 → 060_000) gave 0.50 px median and 31/37 within two pixels.
+
+A coupled rotation predicts these horizontal steps across three other scans at subpixel median error. Distinctive corners cover only textured overlap, and the experiment holds the principal point fixed. Other viewing elevations, unique release intrinsics, the stored depth quantity and absolute metric scale remain unverified. DIODE metric publication remains gated.

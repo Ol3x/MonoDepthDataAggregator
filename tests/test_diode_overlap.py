@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from tools.check_diode_overlap import fit_axis_rotation, reprojection_errors, rgb_matches
+from tools.check_diode_overlap import fit_axis_rotation, fit_rotation_3d, reprojection_errors, rgb_matches
 
 
 class DiodeRegistrationTests(unittest.TestCase):
@@ -80,3 +80,28 @@ class DiodeRegistrationTests(unittest.TestCase):
         target = np.column_stack((np.full_like(rows, 712), rows))
         with self.assertRaisesRegex(ValueError, "grid boundary"):
             fit_axis_rotation(source, target, "yaw")
+
+    def test_coupled_rotation_recovers_xyz_orientation_with_false_matches(self):
+        points = np.array([[x, y, 10.] for x in (-2., 0., 1., 3.) for y in (-2., 1., 2.)])
+        yaw = np.array([[24, 0, 7], [0, 25, 0], [-7, 0, 24]]) / 25
+        roll = np.array([[12, -5, 0], [5, 12, 0], [0, 0, 13]]) / 13
+        expected = roll @ yaw
+
+        def pixels(xyz):
+            return xyz[:, :2] / xyz[:, 2:] * [780, 930] + [512, 384]
+
+        target = pixels((expected @ points.T).T)
+        target[[2, 8]] += [[200, -100], [-310, 80]]
+        rotation, errors = fit_rotation_3d(pixels(points), target, 780, 930)
+        np.testing.assert_allclose(rotation, expected, atol=1e-12)
+        # All original matches still count when scoring the robust fit.
+        predicted_errors = np.zeros(len(points))
+        predicted_errors[[2, 8]] = [np.hypot(200, 100), np.hypot(310, 80)]
+        np.testing.assert_allclose(errors, predicted_errors, atol=1e-9)
+
+    def test_coupled_rotation_requires_distinct_bearings_and_finite_focals(self):
+        repeated = np.tile([300, 450], (10, 1))
+        with self.assertRaisesRegex(ValueError, "Distinct bearing"):
+            fit_rotation_3d(repeated, repeated, 1000, 1000)
+        with self.assertRaisesRegex(ValueError, "positive finite focal"):
+            fit_rotation_3d(repeated, repeated, 1000, np.inf)

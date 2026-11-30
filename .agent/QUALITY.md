@@ -1,5 +1,11 @@
 # Quality and verification ledger
 
+## DIODE coupled rotation — 2026-11-30
+
+- All five pre-existing DIODE tests passed before editing. The two added regressions recover a known compound rotation on asymmetric intrinsics with two false matches, verify those errors still count, and check rejection of repeated bearings and a nonfinite focal length. All seven passed in the named Micromamba environment.
+- Exercised the read-only CLI with three fixed focal-length hypotheses on the original horizontal pairs, then used the same 1332 px model on the first additional eligible pair in each of two more scans. All scores, IDs, assumptions and the replay command are in the [DIODE rotation measurements](../docs/datasets/diode.md#transferring-a-coupled-rotation-across-scans). The independent reviewer projected the original outdoor matches using the pixel homography K R K⁻¹, reproducing 0.527629 px median and 107/109 within two pixels. The fitted matrix had determinant 1 and maximum orthogonality residual 6.66e−16.
+- `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` ran 92 tests. 90 passed, including packaging, and two opt-in Tk desktop tests were skipped. This iteration changed the command-line diagnostic only.
+
 ## DIODE rotation fit — 2026-11-30
 
 - Before editing, the three existing DIODE regression tests passed. The original indoor pitch depth comparison still returned 17,580 pixels, RGB MAE 13.97/255 and median discrepancies of 0.03722 (range) and 0.01550 (Z).

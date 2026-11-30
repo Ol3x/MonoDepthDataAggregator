@@ -1,5 +1,9 @@
 # Persistent development log
 
+## DIODE coupled rotation — 2026-11-30
+
+Resumed from clean HEAD `a115d31` with no interrupted edits or new user answers. Added and checked a read-only three-axis rotation fit with frozen transfer on real indoor and outdoor RGB pairs. Across the three transfer scans, 107/109, 76/77 and 31/37 matches landed within two pixels at the square-pixel hypothesis derived from pitch. [Measurements and reproduction](../docs/datasets/diode.md#transferring-a-coupled-rotation-across-scans). Six configured raw directories were readable. RDR2's configured raw directory remained absent, with mount identity unresolved. structured3D and irs remain unconfigured. No dataset files were written. To resume an interrupted worktree, inspect the unstaged diff and rerun the suite in QUALITY.md. No conversion state needs recovery.
+
 ## DIODE rotation fit — 2026-11-30
 
 Resumed from a clean tree at `8972634`. Extended the read-only overlap diagnostic to fit single-axis rotation and the active focal length from RGB. Verified pitch and yaw on one training pair per axis, then replayed each on a separate validation scan. [Method, measurements and reproduction](../docs/datasets/diode.md#fitting-single-axis-rotations-from-rgb). No conversion or dataset writes. Six configured raw roots were readable. RDR2's configured raw directory was absent, and the earlier device question remains open.
