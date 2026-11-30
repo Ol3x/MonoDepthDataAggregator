@@ -311,10 +311,10 @@ micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim -
 
 Expand the release, scene and camera rows to find published frames. Use
 the arrow keys to move through the tree or click a row. Group rows show
-included and total frame counts. Select a row and use **Include**,
-**Exclude** or **Clear rule** to edit its rule. Clearing a rule restores
-the inherited choice. Edits save immediately to the project file and
-are available to terminal listing and manifest export.
+included and total sample counts. Each row has Include and Exclude
+checkboxes. Check one to set that row's rule. Click the checked box again
+to clear the rule and inherit the parent choice. Edits save immediately to
+the project file and are available to terminal listing and manifest export.
 
 Select a scene row to see one row per sample with RGB, Z-depth, an RGB/Z-depth overlay for checking pixel alignment,
 the unit-ray Z component and a valid Z-depth histogram. All image views

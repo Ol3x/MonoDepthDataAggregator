@@ -123,30 +123,18 @@ class _CurationWindow:
         panes.add(sidebar, weight=0)
         panes.add(viewer, weight=1)
 
-        controls = ttk.Frame(sidebar)
-        controls.pack(side="bottom", fill="x", pady=(8, 0))
-        self.rule_label = ttk.Label(controls)
-        self.rule_label.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
-        controls.columnconfigure((0, 1, 2), weight=1)
-        self.buttons = []
-        for column, (label, value) in enumerate([
-            ("Include", True), ("Exclude", False), ("Clear rule", None),
-        ]):
-            button = ttk.Button(controls, text=label, command=lambda value=value: self._edit(value))
-            if label == "Include":
-                button.configure(style="Include.TButton")
-            elif label == "Exclude":
-                button.configure(style="Exclude.TButton")
-            button.grid(row=1, column=column, sticky="ew", padx=(0, 6))
-            self.buttons.append(button)
-
         listing = ttk.Frame(sidebar)
         listing.pack(fill="both", expand=True)
-        self.tree = ttk.Treeview(listing, columns=("included",), selectmode="browse")
+        self.tree = ttk.Treeview(listing, columns=("include_rule", "exclude_rule", "included"), selectmode="browse")
         self.tree.heading("#0", text="Source hierarchy")
-        self.tree.heading("included", text="Included")
+        self.tree.heading("include_rule", text="Include")
+        self.tree.heading("exclude_rule", text="Exclude")
+        self.tree.heading("included", text="Selected")
         self.tree.column("#0", width=300, minwidth=170)
-        count_width = heading_font.measure("Included") + 32
+        rule_width = heading_font.measure("☑") + 30
+        count_width = heading_font.measure("Selected") + 28
+        for column in ("include_rule", "exclude_rule"):
+            self.tree.column(column, width=rule_width, minwidth=rule_width, stretch=False, anchor="center")
         self.tree.column("included", width=count_width, stretch=False, anchor="center")
         scrollbar = ttk.Scrollbar(listing, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -156,6 +144,7 @@ class _CurationWindow:
         self.hover_row = None
         self.hover_after_id = None
         self.hover_popup = None
+        self.tree.bind("<Button-1>", self._toggle_tree_rule, add="+")
         self.tree.bind("<Motion>", self._tree_hover)
         self.tree.bind("<Leave>", self._tree_leave)
 
@@ -296,6 +285,10 @@ class _CurationWindow:
                 counts[parent][0] += selected
                 counts[parent][1] += 1
                 parent = self.tree.parent(parent)
+        for row, scope in self.scopes.items():
+            rule = self.rules.get(scope)
+            self.tree.set(row, "include_rule", "☑" if rule is True else "☐")
+            self.tree.set(row, "exclude_rule", "☑" if rule is False else "☐")
         for row, (included, total) in counts.items():
             if total:
                 self.tree.set(row, "included", f"{included}/{total}")
@@ -304,19 +297,11 @@ class _CurationWindow:
         selected = self.tree.selection()
         return selected[0] if selected else None
 
-    def _refresh_controls(self, row):
-        scope = self.scopes.get(row)
-        explicit = self.rules.get(scope)
-        self.rule_label.configure(text={None: "No rule here", True: "Include rule", False: "Exclude rule"}[explicit])
-        for button, enabled in zip(self.buttons, (scope is not None, scope is not None, explicit is not None)):
-            button.state(["!disabled"] if enabled else ["disabled"])
-
     def _render_selection(self, _event):
         row = self._current_row()
         if row == self.preview_row:
             return
         self.preview_row = row
-        self._refresh_controls(row)
         self.notice.configure(text="")
         self.preview_error.pack_forget()
         for callback in self.probe_callbacks:
@@ -487,19 +472,26 @@ class _CurationWindow:
             self.preview_error.configure(text=str(exc))
             self.preview_error.pack(fill="x", after=self.detail)
 
-    def _edit(self, value):
-        row = self._current_row()
-        if row is None:
+    def _toggle_tree_rule(self, event):
+        row = self.tree.identify_row(event.y)
+        column = self.tree.identify_column(event.x)
+        if not row or column not in ("#1", "#2"):
             return
+        self.tree.selection_set(row)
+        self.tree.focus(row)
+        scope = self.scopes[row]
+        selected_rule = self.rules.get(scope)
+        requested = column == "#1"
+        value = None if selected_rule is requested else requested
         try:
-            update_rule(self.project, self.scopes[row], value, protected_roots=self.protected_roots)
+            update_rule(self.project, scope, value, protected_roots=self.protected_roots)
             self.rules = read_rules(self.project)
         except (OSError, ValueError, StoragePreflightError) as exc:
             self.notice.configure(text=f"Could not save project\n{exc}")
-            return
+            return "break"
         self._refresh_counts()
-        self._refresh_controls(row)
         self.notice.configure(text=f"Saved project {self.project.name}")
+        return "break"
 
 
 def show_curation(dataset, samples, project, rules, protected_roots, *, open_sample):
