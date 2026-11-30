@@ -79,6 +79,32 @@ Characterization should inform aggregation decisions rather than permanently exc
 
 Continuously improve dataset documentation as additional evidence becomes available. Cite primary sources and record access dates where appropriate.
 
+## Storage architecture and configuration
+
+The existing `config.py` illustrates the intended storage logic but is not a mandatory implementation.
+
+Requirements:
+
+- Allow independently configurable paths for raw data, standardized data and visualization artifacts for every dataset.
+- Support distributing datasets and their derived artifacts across different storage devices.
+- Provide a documented, version-controlled example configuration.
+- Keep machine-specific configurations outside version control.
+- Preserve the user's existing dataset paths when migrating configuration systems.
+- Never modify, move or delete original datasets.
+- Detect unavailable storage devices, missing datasets, insufficient disk space and invalid configurations.
+- Never silently write large amounts of data to an unmounted storage volume.
+- Support interrupted processing, safe resumption and incremental standardization.
+- Keep aggregation projects independent of underlying standardized datasets.
+- Avoid unnecessary duplication of large data files.
+
+The existing hierarchical storage mechanism, using TREE_WIDTH and TREE_DEPTH, is a reference implementation intended to limit the number of entries per directory. Evaluate its scalability and correctness before deciding whether to preserve or replace it.
+
+Physical storage organization must be decoupled from the original logical dataset hierarchy exposed to users for exploration and curation.
+
+Unify inconsistent terminology such as `fmt` versus `std` and `fmt_viz` versus `std_viz`. Provide backward compatibility or an explicit migration procedure where necessary.
+
+Codex is free to redesign the configuration mechanism and storage implementation, provided these requirements are satisfied.
+
 ### Human evaluation
 
 Maintain `.agent/USER_REVIEW.md` as the interface between autonomous development and human evaluation.
@@ -106,3 +132,17 @@ Treat each daily session as one iteration of an ongoing development process, not
 Favor incremental, scientifically validated improvements over rushed implementations. Large tasks may span multiple days.
 
 Maintain a usable repository, preserve reproducibility and leave sufficient information for subsequent sessions to resume work without losing context.
+
+## Local dataset discovery and standardization
+
+The user's local storage configuration is the authoritative source of dataset locations. At the start of each development session, inspect `config.py` and the local configuration it loads. Enumerate configured datasets and check their configured `raw` paths for manually downloaded data. Inspect actual files, directory hierarchy, metadata and representative samples to establish which datasets are available and how adapters should operate. Do not search unrelated disks or assume an unconfigured dataset location.
+
+Never download datasets automatically, authenticate to dataset portals, accept terms on the user's behalf, or change raw data. If a dataset is missing, incomplete, inaccessible or unconfigured, record the exact problem and manual acquisition or configuration instructions in `.agent/USER_REVIEW.md`, then continue other useful work. Distinguish missing data from an unavailable mount. Do not create a missing raw directory as a substitute for acquisition.
+
+Use the configured `std` path for standardized outputs and `std_viz` for generated visualization artifacts. Legacy `fmt` and `fmt_viz` names are aliases for these roles, not additional output locations. Respect the user's paths even if the physical directory names differ from the canonical roles. Never silently relocate outputs, change local paths, or migrate existing data. The user must authorize destructive changes or relocation.
+
+Before writing, verify that the intended storage device is mounted, the destination is writable, sufficient space is available, and resolved destinations do not overlap raw data (including through symlinks or across datasets). Do not create missing mount points or fall back to another disk. Treat all configured raw roots as read-only. Where mount identity is uncertain, request confirmation before writing. Implement these checks in the execution layer, not merely in documentation.
+
+Prioritize validating and improving adapters using small representative samples from available local datasets. Perform bounded, resumable conversions within the daily development window; do not launch unbounded bulk processing by default. Keep actual conversion state and scientific validation evidence. Preserve provenance and original logical hierarchy. Do not expose dataset contents or private paths in public commits. If sandbox permissions prevent reading or writing a configured location, report the blocker and continue with synthetic tests or other tasks; never bypass the sandbox.
+
+Keep `config_local.py` untracked and provide `config_local.example.py` for other users. Preserve configured locations when refactoring the configuration implementation. The current configuration is a starting point, not a restriction on future architecture.

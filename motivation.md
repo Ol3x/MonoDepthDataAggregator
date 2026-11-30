@@ -41,8 +41,28 @@ Dataset documentation should cover:
 
 This documentation should help researchers make informed decisions when constructing dataset mixtures, without imposing universal dataset selection or filtering criteria.
 
+## Storage and portability
+
+The framework must support large-scale datasets distributed across multiple storage devices, including internal disks, external SSDs, HDDs and mounted storage volumes.
+
+Each dataset should have independently configurable storage locations for:
+
+- **Raw data:** manually acquired original dataset files, preserved without modification.
+- **Standardized data:** samples converted into the framework's common representation.
+- **Visualization artifacts:** optional generated previews and other derived visualization resources.
+
+Aggregation projects should have independent storage locations and configurations, without unnecessarily duplicating standardized datasets.
+
+The framework must remain portable across machines and users. Machine-specific storage configurations must be separated from version-controlled source code.
+
+Storage organization should account for scalability, filesystem limitations, efficient exploration, interrupted processing and reproducibility.
+
 ## AI-assisted development
 
 This project will be developed extensively using AI coding agents. A significant portion of its implementation, documentation and tests may be agent-generated.
 
 Users and contributors should be aware of this development approach. Particular attention should be paid to the correctness of dataset-specific conventions, geometric transformations and preprocessing operations, which require careful validation.
+
+## Local dataset discovery and processing
+
+Users acquire datasets manually and specify their raw, standardized and visualization storage locations through a local configuration. The framework discovers available data by inspecting the configured raw locations and performs standardization and visualization using the corresponding user-selected destinations. Missing datasets or unavailable storage are reported explicitly, without automatic downloads or silent fallback locations. Raw data is preserved unchanged, and storage devices may be distributed across multiple disks.
