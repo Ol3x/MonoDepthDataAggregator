@@ -143,7 +143,7 @@ class _CurationWindow:
         self.tree.heading("#0", text="Source hierarchy")
         self.tree.heading("included", text="Included")
         self.tree.column("#0", width=300, minwidth=170)
-        count_width = heading_font.measure("Included") + 16
+        count_width = heading_font.measure("Included") + 32
         self.tree.column("included", width=count_width, stretch=False, anchor="center")
         scrollbar = ttk.Scrollbar(listing, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
