@@ -136,6 +136,12 @@ class _CurationWindow:
         self.tree.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.tag_configure("pointer-hover", background="#293944")
+        self.hover_row = None
+        self.hover_after_id = None
+        self.hover_popup = None
+        self.tree.bind("<Motion>", self._tree_hover)
+        self.tree.bind("<Leave>", self._tree_leave)
 
         self.detail = ttk.Label(viewer, justify="left")
         self.detail.pack(fill="x")
@@ -165,6 +171,60 @@ class _CurationWindow:
         self.tree.selection_set(dataset_row)
         self.tree.focus(dataset_row)
         self.tree.focus_set()
+
+    def _tree_hover(self, event):
+        row = self.tree.identify_row(event.y)
+        if row == self.hover_row:
+            return
+        self._clear_tree_hover()
+        self.hover_row = row or None
+        if not row:
+            self.tree.configure(cursor="")
+            return
+        self.tree.configure(cursor="hand2" if row in self.samples else "")
+        tags = list(self.tree.item(row, "tags"))
+        self.tree.item(row, tags=(*tags, "pointer-hover"))
+        self.hover_after_id = self.root.after(450, self._show_tree_tooltip, row, event.x_root, event.y_root)
+
+    def _tree_leave(self, _event):
+        self._clear_tree_hover()
+        self.hover_row = None
+        self.tree.configure(cursor="")
+
+    def _clear_tree_hover(self):
+        if self.hover_after_id is not None:
+            self.root.after_cancel(self.hover_after_id)
+            self.hover_after_id = None
+        if self.hover_popup is not None:
+            self.hover_popup.destroy()
+            self.hover_popup = None
+        if self.hover_row and self.tree.exists(self.hover_row):
+            tags = tuple(tag for tag in self.tree.item(self.hover_row, "tags") if tag != "pointer-hover")
+            self.tree.item(self.hover_row, tags=tags)
+
+    def _show_tree_tooltip(self, row, x, y):
+        self.hover_after_id = None
+        if row != self.hover_row or not self.tree.exists(row):
+            return
+        sample = self.samples.get(row)
+        scope = self.scopes.get(row)
+        if sample:
+            text = sample.source_id
+        elif scope:
+            text = " / ".join(part for part in (scope.dataset, scope.release, *scope.hierarchy) if part)
+        else:
+            return
+        popup = tk.Toplevel(self.root)
+        popup.wm_overrideredirect(True)
+        popup.configure(background="#303b46")
+        label = tk.Label(
+            popup, text=text, justify="left", wraplength=700,
+            background="#303b46", foreground="#edf3f7",
+            padx=10, pady=7, font=font.nametofont("TkTextFont", root=self.root),
+        )
+        label.pack()
+        popup.geometry(f"+{x + 14}+{y + 18}")
+        self.hover_popup = popup
 
     def _wrap_labels(self, event):
         for label in (self.detail, self.preview_error, self.notice):
