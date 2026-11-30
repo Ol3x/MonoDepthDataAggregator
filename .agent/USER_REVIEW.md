@@ -1,5 +1,25 @@
 # Human Evaluation and Feedback
 
+## Curate the three published Hypersim frames — 2026-11-30
+
+From the checkout on a desktop with the project environment installed:
+
+```bash
+project_dir=$(mktemp -d)
+project="$project_dir/keep.json"
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project "$project"
+```
+
+Select the dataset and click **Include**. Expand the release and select
+`ai_001_001`, then click **Exclude**. Expand the scene and `cam_00`,
+choose frame `0001`, and click **Include**. Expect the dataset row to show
+`1/3`, with a linked preview for frame `0001`. Close the viewer and repeat
+the launch command to confirm the same choice persists. The viewer loads the
+published catalog when it opens and can truncate long hierarchy labels.
+
+Is it easy to tell which rule includes or excludes a particular frame?
+Record observations or defects in the existing feedback section below.
+
 ## Browse the expanded Hypersim sample set — 2026-11-30
 
 Frames 1 and 2 of `ai_001_001/cam_00` are now saved with frame 0 in the

@@ -11,7 +11,7 @@ Status as of 2026-11-30. The baseline repository and configured storage were ins
 | P0 | Reliable conversion and indexing | Stable source IDs, hierarchy mapping, crash/retry tests, no input mutation | Hypersim publishes and retries a real explicit frame list. Writer checks the exact archive path after sync. Indexing pending |
 | P0 | First real frame | Convert, verify, publish and inspect one local frame | Complete for Hypersim `ai_001_001/cam_00/0`. Verified on disk and in TkAgg |
 | P1 | First complete vertical slice | Convert fixture, visualize, select, aggregate, reproduce manifest | Conversion, preview, project selection and manifest verification exercised on one local frame |
-| P1 | Interactive curation | Executed UI tests, independent project isolation, hierarchy and selection semantics | Terminal selection and TkAgg preview verified. Graphical selection integration pending |
+| P1 | Interactive curation | Executed UI tests, independent project isolation, hierarchy and selection semantics | Tk hierarchy, selection, preview and manifest export verified on three Hypersim frames. Larger catalogs unmeasured |
 | P1 | Audit remaining existing adapters | Per-dataset evidence and validation status | Pending |
 | P1 | Public documentation and CI | Clean environment install, examples, documented limitations and passing checks | Pending |
 | P2 | Measure and improve scaling | Reproducible benchmarks and justified improvements | Pending |
@@ -38,15 +38,14 @@ pixels. NYU output remains gated on the labeled depth convention.
 
 The terminal browser now lists published archives by stored release,
 scene and camera and opens an exact source ID in the preview. Independent project files drive terminal selection and deterministic manifests.
-Manifest verification detects missing and changed archive bytes. Next, connect
-selection to graphical preview and hierarchy navigation, then reassess catalog
-scaling with multi-frame evidence.
+Manifest verification detects missing and changed archive bytes. The Tk viewer
+connects project selection to the hierarchy and linked preview. The next curation milestone is to measure catalog scan and tree
+population costs before choosing an indexing or pagination approach.
 
 The current Hypersim converter accepts a bounded list of explicit frames in
 one scene and camera. The configured catalog now contains frames 0–2 of
 `ai_001_001/cam_00`. Frames 1 and 2 were reopened from disk, checked against
-the released geometry, and reused on an identical retry. The existing
-display can now be used to exercise the next graphical curation milestone.
+the released geometry, and reused on an identical retry. The desktop curation check used this three-frame catalog.
 
 ## Blockers / decisions
 Fresh Micromamba environments used cached conda-forge packages and NumPy wheels. Online dependency resolution remains unverified here. The preflight requires Linux procfs and caller-confirmed mount identity. It reports a snapshot. Live mount changes, quota and write failures must be handled by the writer. The NYU reference script requires h5py and an external projective geometry helper. The toolbox projects points into the RGB frame while storing depth-camera scalar values, and the labeled file's exact preparation path remains open. The toolbox also uses different pixel origins in its back-projection and rectification routines. Inspect independent labeled-release evidence before connecting a metric NYU writer. Legacy writers still reference the former `data_processing` namespace and configuration names. See USER_REVIEW.md for storage and environment blockers.

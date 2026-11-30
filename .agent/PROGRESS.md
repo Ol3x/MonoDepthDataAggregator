@@ -1,15 +1,10 @@
 # Persistent development log
 
-## Graphical curation recovery note — 2026-11-30
+## Graphical curation recovered — 2026-11-30
 
-- Started from clean `97c2e08`. The prior interrupted writer checkpoint is
-  already recovered. The named Micromamba environment passed 70 baseline
-  tests, and Tk opened on the local display. No new feedback was recorded.
-- If interrupted, review the unstaged changes and rerun `micromamba run -n
-  monodepth-data-aggregator python -m unittest discover -s tests -v`. This
-  iteration reads the published archives and edits only temporary project
-  files during verification. Leave dataset storage as configured. The
-  controller owns the Git checkpoint.
+- Reviewed the existing `4f3c72a` checkpoint and resumed its Tk verification. No new user feedback was recorded. Read-only discovery found six configured raw roots, and RDR2 remains absent at its configured location.
+- Exercised selection, linked previews and verified manifest export on three published Hypersim frames. Adjusted the embedded cloud zoom after small-window screenshot review. Added desktop usage instructions. Normal and optimized suites both passed 73 tests with desktop checks enabled.
+- Next, measure catalog scan and tree population costs before choosing whether to add indexing or pagination. Keep the real conversion workflow bounded and retain the existing NYU geometry gate.
 
 ## Flat archive publication recovery — 2026-11-30
 

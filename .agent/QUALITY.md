@@ -1,5 +1,11 @@
 # Quality and verification ledger
 
+## Graphical curation recovery — 2026-11-30
+
+- Ran `MDDA_TEST_DESKTOP=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` on the existing display, and repeated with `python -O`. Both runs passed all 73 tests without skips. The desktop fixture covered missing and corrupt archives, project save failures, and preview recovery.
+- Launched the browse entry point with `hypersim --gui --project` and a temporary project. Native Tk events moved between frames with the Down key, sampled a pixel, cleared it with Escape, and rotated the point cloud. Dataset inclusion, scene exclusion and frame inclusion selected only frame 1 of the three published frames. Terminal listing agreed, a separate project started empty, and manifest verification reported one archive. SHA-256 checks of all three archives were unchanged.
+- Inspected screenshots at 1280 × 700 and 800 × 460. Reduced the embedded cloud zoom so axis labels fit at the smaller size in the default view. Long tree labels can still truncate, with their full text in the detail pane. The desktop run covered one scene and camera. Catalog scaling and desktop behavior on other platforms remain unmeasured.
+
 ## Flat archive publication recovery — 2026-11-30
 
 - The existing named Micromamba environment passed all 69 baseline tests.

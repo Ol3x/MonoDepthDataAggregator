@@ -60,9 +60,9 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
     if indices.size:
         span = np.ptp(points, axis=0)
         aspect = np.maximum(span, max(float(span.max()) * 0.01, 1e-6))
-        cloud.set_box_aspect(aspect, zoom=0.78 if stacked else 1)
+        cloud.set_box_aspect(aspect, zoom=0.66 if stacked else 1)
     elif stacked:
-        cloud.set_box_aspect(None, zoom=0.78)
+        cloud.set_box_aspect(None, zoom=0.66)
     cloud.set(xlabel="X right (m)", ylabel="Y down (m)", zlabel="Z forward (m)")
     if stacked:
         cloud.set_title("Point cloud")

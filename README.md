@@ -300,6 +300,32 @@ published later. Project edits save rules without scanning the catalog.
 Listing evaluates those rules against the current catalog. Project edits
 never write standardized archives.
 
+### Curate with the desktop viewer
+
+From the checkout on a desktop with Tk and Matplotlib available, open
+the same project in the graphical browser.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project "$project"
+```
+
+Expand the release, scene and camera rows to find published frames. Use
+the arrow keys to move through the tree or click a row. Group rows show
+included and total frame counts. Select a row and use **Include**,
+**Exclude** or **Clear rule** to edit its rule. Clearing a rule restores
+the inherited choice. Edits save immediately to the project file and
+are available to terminal listing and manifest export.
+
+Select a frame to view RGB, Euclidean range in meters and the reconstructed
+point cloud. Missing geometry appears dark in the range map. Click a pixel
+in either image to probe it, press Escape to clear the probe and drag the
+cloud to rotate it. If a frame goes missing or becomes unreadable, its
+preview displays an error and you can choose another frame.
+
+The viewer opens one dataset and one project at a time. It scans metadata
+at startup and builds a tree of all published entries. Reopen it to pick
+up newly published frames or project edits made in another session.
+
 ## Export and verify a selected sample manifest
 
 With `project` and `project_dir` set as in the curation example, clear the
