@@ -10,6 +10,8 @@ def show_polyscope(archive_path):
 
     arrays = read_preview_arrays(archive_path)
     valid = arrays["geometry_valid"]
+    if not valid.any():
+        raise ValueError("This sample has no valid geometry to display in 3D")
     distances = arrays["range_m"][valid]
     points = arrays["rays"][valid] * distances[:, None]
     colors = arrays["rgb"][valid]
@@ -35,11 +37,14 @@ for index in range(display.get_n_monitors()):
     })
 print(json.dumps(monitors))
 """
-    result = subprocess.run(
-        ["/usr/bin/python3", "-c", monitor_query],
-        check=True, capture_output=True, text=True,
-    )
-    monitors = json.loads(result.stdout)
+    try:
+        result = subprocess.run(
+            ["/usr/bin/python3", "-c", monitor_query],
+            check=True, capture_output=True, text=True,
+        )
+        monitors = json.loads(result.stdout)
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError):
+        monitors = []
     width, height = 1280, 800
     if monitors:
         monitor = max(monitors, key=lambda item: item["width"] * item["height"])
@@ -66,7 +71,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive")
     args = parser.parse_args()
-    show_polyscope(args.archive)
+    try:
+        show_polyscope(args.archive)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"3D view: {exc}\n")
 
 
 if __name__ == "__main__":

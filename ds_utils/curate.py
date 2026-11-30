@@ -346,7 +346,7 @@ class _CurationWindow:
         self.page_start = 0
         sample = self.samples.get(row)
         if sample is not None:
-            self.open_3d_button.state(["!disabled"])
+            self.open_3d_button.state(["disabled"])
             self.gallery_single_sample = True
             self.gallery_samples = [sample]
             self.detail.configure(text=f"{sample.source_id}\n2D sample views")
@@ -483,6 +483,11 @@ class _CurationWindow:
             rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#ffffff", fontsize=10, fontweight="semibold")
             z_depth = arrays["range_m"] * arrays["rays"][..., 2]
             valid = arrays["geometry_valid"]
+            if self.gallery_single_sample:
+                if valid.any():
+                    self.open_3d_button.state(["!disabled"])
+                else:
+                    self.detail.configure(text=f"{sample.source_id}\nNo valid geometry for 3D")
             z_depth_viz = depth_to_viz(z_depth, valid)
             depth_axis.imshow(z_depth_viz, interpolation="nearest")
             rgb_uint8 = np.rint(np.clip(arrays["rgb"], 0, 1) * 255).astype(np.uint8)
