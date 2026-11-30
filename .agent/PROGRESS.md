@@ -2,9 +2,16 @@
 
 ## Flat archive publication recovery — 2026-11-30
 
-- Started from clean `d9ec09c`. The existing frame 0 is the only published
-  Hypersim archive at the baseline. The request for frames 1 and 2 failed
-  at frame 1 with the nested mount error.
+- Resumed the interrupted `9ee8300` checkpoint with frame 0 as the only
+  published archive. No new user answers or reported defects were recorded.
+  The starting writer tests passed. Review reproduced an incorrect success
+  when the archive filename was replaced after sync. The writer now holds
+  the linked or matched inode open through the final filename check.
+- Published frames 1 and 2 on the configured Hypersim volume after checking
+  its mount identity, writability and space. The live retry reported the
+  same paths and preserved all three archives. The browser listed all three
+  frames, and the saved frame 1 passed TkAgg probe and rotation checks.
+  Normal and optimized Micromamba test runs each passed 70 tests. See QUALITY.md.
 - If interrupted, inspect the unstaged diff and rerun
   `XDG_CACHE_HOME=/tmp/monodepth-process-cache micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v`.
   To resume publication, confirm the same configured mount and rerun the
@@ -12,6 +19,8 @@
   identical archive already linked. Preserve older archives and investigate
   any conflict before proceeding. A partially written anonymous file is
   reclaimed when the process exits.
+- Next, connect graphical preview and project selection on the three-frame
+  catalog. The controller owns the Git checkpoint.
 
 ## Explicit Hypersim frame lists — 2026-11-30
 

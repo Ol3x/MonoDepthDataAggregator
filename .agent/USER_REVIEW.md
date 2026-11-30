@@ -1,5 +1,26 @@
 # Human Evaluation and Feedback
 
+## Browse the expanded Hypersim sample set — 2026-11-30
+
+Frames 1 and 2 of `ai_001_001/cam_00` are now saved with frame 0 in the
+configured `std` directory. The writer checks the exact archive entry after
+sync and reports a changed entry rather than returning its path.
+
+From the checkout, open the catalog and then preview frame 1 on a desktop.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 cam_00
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 cam_00 \
+    --open evermotion_dataset/scenes/ai_001_001/images/scene_cam_00_final_hdf5/frame.0001.color.hdf5
+```
+
+Expect frames `0000`, `0001` and `0002` under the same camera. Click the
+RGB or range panel to mark the same pixel in both images and in the cloud.
+Press Escape to clear the marker, or drag to rotate the cloud. The desktop
+preview requires an interactive Matplotlib backend. This checkpoint verified
+publication and retry for two frames in one camera. Record any feedback in
+the existing section below.
+
 ## Check or convert a short Hypersim frame list — 2026-11-30
 
 From the checkout, run this optional read-only check in the existing project
@@ -325,7 +346,7 @@ Write answers, bug reports, observations and feature requests here.
 
 - **RDR2.** The configured `raw`, `std` and `std_viz` directories were absent, and their nearest existing ancestors were on the root filesystem. The intended dataset volume could not be confirmed. If the data is already acquired, reconnect and mount its intended device using your normal procedure. Then run `python -c 'from config import dataset_paths; print(dataset_paths["rdr2"]["raw"].is_dir())'` from the repository root. A readable raw directory should produce `True`. If the device is mounted and this still returns `False`, compare the directory with the `raw` entry in `config_local.py`. A verified release is needed before providing acquisition instructions.
 - **structured3D and irs.** No entries in `config_local.py`. If already acquired, add `raw`, `std` and `std_viz` absolute paths using `config_local.example.py` as a guide. Point `raw` to the existing dataset root.
-- **Other configured datasets.** The latest 2026-11-30 check found readable raw directories and existing `std` and `std_viz` directories for Hypersim, WMGStereo, iBims-1, NYU-Depth-V2, HAMMER and DIODE. Hypersim's configured output contained the existing frame 0 archive. The current sandbox adds nested mounts under the Hypersim output directory, which the writer's preflight rejects.
+- **Other configured datasets.** The latest 2026-11-30 check found readable raw directories and existing `std` and `std_viz` directories for Hypersim, WMGStereo, iBims-1, NYU-Depth-V2, HAMMER and DIODE. Hypersim's configured output contains frames 0–2 from `ai_001_001/cam_00`.
 
 ## Resolved feedback
 

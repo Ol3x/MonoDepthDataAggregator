@@ -303,6 +303,33 @@ class SampleWriterTests(unittest.TestCase):
         with ZipFile(published / _EXPECTED_FILENAME) as archive:
             self.assertIsNone(archive.testzip())
 
+    def test_replaced_archive_after_sync_is_reported_on_publish_and_retry(self):
+        original_sync = os.fsync
+
+        for already_published in (False, True):
+            with self.subTest(already_published=already_published):
+                output = self.root / f"std-{already_published}"
+                output.mkdir()
+                path = output / _EXPECTED_FILENAME
+                displaced = output / "displaced.zip"
+
+                def replace_after_sync(fd):
+                    original_sync(fd)
+                    if stat.S_ISDIR(os.fstat(fd).st_mode):
+                        path.rename(displaced)
+                        path.write_bytes(b"replacement")
+
+                if already_published:
+                    self.write(destination=output)
+                with (
+                    patch("ds_utils.writer.os.fsync", side_effect=replace_after_sync),
+                    self.assertRaisesRegex(StoragePreflightError, "archive.*changed during"),
+                ):
+                    self.write(destination=output)
+                self.assertEqual(path.read_bytes(), b"replacement")
+                with ZipFile(displaced) as archive:
+                    self.assertIsNone(archive.testzip())
+
     def test_process_exit_before_and_after_link_recovers_by_retry(self):
         for after_link in (False, True):
             with self.subTest(after_link=after_link):

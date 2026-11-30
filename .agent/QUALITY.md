@@ -1,5 +1,36 @@
 # Quality and verification ledger
 
+## Flat archive publication recovery — 2026-11-30
+
+- The existing named Micromamba environment passed all 69 baseline tests.
+  The new regression failed on both initial publication and retry when the
+  archive was replaced after directory sync. With the fix, normal and
+  optimized runs of `python -m unittest discover -s tests -v` each passed
+  70 tests with zero skips. Writer fixtures also tested an unrelated nested
+  mount, a mount at the archive path, a late mount on retry, directory
+  replacement, concurrent writes, and interruption before and after linking.
+  Mount edge cases used injected procfs records or descriptor mount IDs.
+- Inspected the configured `std` mount independently with
+  `findmnt -n --nofsroot -T "$std" -o TARGET,SOURCE,FSROOT`, confirmed it was
+  writable and checked free space. The earlier nested mounts under the
+  Hypersim output directory were absent in this session. With confirmed mount
+  arguments, `python -m ds_utils.hypersim ai_001_001 cam_00 1 2` published
+  two 22,808,220-byte archives. A second run produced the same paths, SHA-256
+  hashes, inodes and modification times. The prior archive and 17 inspected
+  raw files kept their fingerprints.
+- Both new archives passed ZIP CRC and metadata checks, and reopening
+  preserved the four native-grid arrays exactly. Masks and ranges matched
+  the released entity and depth arrays. An independent world-offset oracle
+  using each released pose and scene scale measured maximum residuals of
+  1.573 mm and 1.340 mm for frames 1 and 2 across all 786,432 pixels each.
+  The browse command listed frames 0–2 in order. Both new archives rendered
+  with Agg. The browse CLI opened frame 1 at a 1200 × 550 Tk window, where
+  native events exercised both image probes, Escape and cloud rotation.
+  The reviewed screenshot showed some label crowding after rotation.
+- The storage checks are snapshots and assume a stable writer-managed
+  directory and mount. Power-loss recovery and larger catalogs remain
+  unmeasured. No other scene or camera was newly published in this run.
+
 ## Explicit Hypersim frame lists — 2026-11-30
 
 - The persistent Micromamba environment passed the 63-test baseline and all
@@ -126,7 +157,7 @@ Record observed evidence here. The first executed baseline is dated below.
 |---|---|---|---|---|---|
 | NYU Depth V2 (labeled) | [Release, toolbox projection audit and local field evidence](../docs/datasets/nyu-depth-v2.md) | Generic scalar geometry only | Headers, one RGB read and 108 paired raw and filled locations from three frames | Exact labeled depth frame, pixel origin, split, crop alignment and conversion pending | Adapter unverified |
 
-| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | Full RGB, range and geometry check on one frame | Publication blocked. Tilt-shift and unrendered pixels pending | Real-data checked, one frame |
+| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | Three frames published and checked. Two more frames checked in memory for lens shift and unrendered pixels | Publication exercised on one camera | Real-data checked within the documented scope |
 
 Add rows only for actual adapters or explicitly planned integrations. Link to detailed dataset documentation in `docs/datasets/` once created.
 

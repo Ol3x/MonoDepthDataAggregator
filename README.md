@@ -243,8 +243,9 @@ paths for Linux bind mounts that report the same device.
 
 The result describes the current mount namespace and free space. Device names
 can change between boots. Confirm the source against the intended volume before
-using it. The draft writer holds the verified directory open and reports I/O
-failures. Run the legacy scripts only as reference material.
+using it. The draft writer holds the verified directory open and checks mounts
+at the exact archive path. Other nested mounts can coexist with a flat archive
+write. Run the legacy scripts only as reference material.
 
 ## Browse published samples
 
