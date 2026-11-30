@@ -1,5 +1,24 @@
 # Human Evaluation and Feedback
 
+## DIODE independent RGB correspondences — 2026-11-30
+
+The overlap diagnostic now scores a camera hypothesis against corners matched directly between two RGB crops. Both tested hypotheses missed the matched corners on the six pairs listed in the [DIODE measurements](../docs/datasets/diode.md#independent-rgb-correspondence-check). DIODE calibration and the origin of the local intrinsics note remain open.
+
+Optional reproduction from the repository root with the configured DIODE train extraction:
+
+```bash
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+scan="$raw/train/train/indoors/scene_00000/scan_00000"
+a="$scan/00000_00000_indoors_100_000.png"
+b="$scan/00000_00000_indoors_100_020.png"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "$a" "$b" pitch 20 --rgb-matches
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "$a" "$b" pitch 20 --rgb-matches --fx 1241.534 --fy 1297.884
+```
+
+Expect 17 matches in both runs, with median errors of 137.88 and 8.28 pixels. Both report 0/17 within two pixels. These commands were verified locally.
+
+Feedback:
+
 ## Source distribution verification — 2026-11-30
 
 Run `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_packaging.py -v`. Expect an offline build, temporary wheel installation and passing import checks.

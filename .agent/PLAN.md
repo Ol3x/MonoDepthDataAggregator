@@ -1,5 +1,9 @@
 # Living development plan
 
+## DIODE independent RGB correspondences — 2026-11-30
+
+Completed a fixed-correspondence comparison on four pitch and two yaw pairs. Neither candidate met two-pixel agreement. Before enabling a metric writer, establish release-specific crop generation or independently constrain rotation and calibration across multiple views, then test depth conventions and metric scale separately. [Measurements](../docs/datasets/diode.md#independent-rgb-correspondence-check)
+
 ## Source distribution verification — 2026-11-30
 
 Source-package checks now include current dataset notes, diagnostics and adapter modules. Online environment resolution and automated CI remain open.

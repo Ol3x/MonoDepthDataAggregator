@@ -1,5 +1,12 @@
 # Quality and verification ledger
 
+## DIODE independent RGB correspondences — 2026-11-30
+
+- Reproduced the previous indoor train baseline before editing. The original CLI still returned 17,580 discriminating pixels and RGB MAE 13.97/255 with the local note, and 6,750 and 6.60/255 with 1.4× focal lengths.
+- Ran the RGB-only mode on the same pair with both candidate focal lengths. Rechecked match counts, rounded median errors and two-pixel agreement for all six documented pairs against the final implementation. See [method, source IDs, quantitative results and limitations](../docs/datasets/diode.md#independent-rgb-correspondence-check).
+- Independent review reproduced the indoor pitch result, identified a spurious match over 1,000 pixels away and pointed out that pure pitch cannot test horizontal focal length. Level yaw checks on the indoor and outdoor scans now cover that axis under the stated assumptions.
+- In the persistent named Micromamba environment, `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` ran 88 tests. 86 passed, including packaging, exact recovery of a planted image translation, rejection of blank and repetitive crops, and asymmetric rotation and behind-camera checks. Two interactive Tk tests were skipped. A display probe reported an X authorization error and was stopped. No GUI code changed.
+
 ## Source distribution verification — 2026-11-30
 
 The expanded source-package fixture reproduced a missing tools/check_diode_overlap.py. After including it, the source archive built a wheel offline, installed into an empty target, and imported each packaged module from that target in isolated Python mode. Dependencies came from the existing dedicated environment. All 85 tests passed with desktop checks enabled.
