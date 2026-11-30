@@ -23,6 +23,24 @@ For example, one project may exclude scenes containing flying pixels, while anot
 
 The goal is not to build another fixed dataset, but to provide shared infrastructure for constructing, inspecting and reproducing custom dataset mixtures.
 
+## Dataset acquisition, documentation and characterization
+
+Dataset acquisition is intentionally not automated by this framework. Many datasets require authentication, access requests, license acceptance, consent forms or agreements regarding permitted usage.
+
+Instead, the project aims to provide comprehensive, reproducible documentation for manually acquiring, understanding and evaluating each dataset.
+
+Dataset documentation should cover:
+
+- **Acquisition:** official sources, download instructions, access requirements, licensing and usage restrictions.
+- **Acquisition history:** dates of successful manual downloads, dataset versions and changes in availability.
+- **File organization:** original directory hierarchy, file formats, metadata and expected contents.
+- **Acquisition methodology:** sensors, reconstruction techniques, synthetic rendering methods and depth-generation processes.
+- **Quality characterization:** depth accuracy, completeness, noise, flying pixels, boundary artifacts, transparent and reflective materials, and RGB-depth alignment.
+- **Diversity:** environments, objects, materials, lighting conditions, viewpoints and scene composition.
+- **Validity domain:** reliable depth ranges, environmental conditions, sensor limitations and situations in which depth measurements become unreliable.
+
+This documentation should help researchers make informed decisions when constructing dataset mixtures, without imposing universal dataset selection or filtering criteria.
+
 ## AI-assisted development
 
 This project will be developed extensively using AI coding agents. A significant portion of its implementation, documentation and tests may be agent-generated.

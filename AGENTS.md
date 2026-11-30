@@ -55,6 +55,30 @@ During each session:
 - Reserve the final five minutes for validation, documentation and checkpointing.
 - Commit verified changes and document unfinished work.
 
+## Dataset documentation requirements
+
+Maintain a dedicated documentation page for every integrated or investigated dataset under `docs/datasets/`.
+
+Establish a common documentation template while allowing dataset-specific sections.
+
+Never automate dataset downloads or accept access agreements on behalf of the user. When a dataset is required, provide precise manual acquisition instructions in `.agent/USER_REVIEW.md`.
+
+Distinguish explicitly between:
+
+- Facts documented by dataset authors.
+- Findings independently verified through dataset inspection.
+- Quantitative measurements performed by this project.
+- Qualitative observations.
+- Unverified assumptions and unresolved questions.
+
+Never fabricate acquisition dates, quality measurements or successful validation results.
+
+Develop reusable tools to characterize dataset quality quantitatively and qualitatively. Document measurement methodology, sample sizes, configurations and limitations.
+
+Characterization should inform aggregation decisions rather than permanently exclude data from standardized datasets.
+
+Continuously improve dataset documentation as additional evidence becomes available. Cite primary sources and record access dates where appropriate.
+
 ### Human evaluation
 
 Maintain `.agent/USER_REVIEW.md` as the interface between autonomous development and human evaluation.
