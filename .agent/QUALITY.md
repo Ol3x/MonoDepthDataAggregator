@@ -1,5 +1,14 @@
 # Quality and verification ledger
 
+## Full-resolution point clouds — 2026-11-30
+
+All 75 tests passed with desktop checks enabled. A regression fixture checks
+signed coordinates and exact membership above the previous 20,000-point
+limit. The live Tk workflow verified all 786,432 points in frame 1,
+including rotation and pixel probing. The full automated interaction run
+took about nine seconds on this machine, including two screenshots and
+manifest verification.
+
 ## Camera-facing point cloud — 2026-11-30
 
 All 74 tests passed with desktop checks enabled. The projection regression

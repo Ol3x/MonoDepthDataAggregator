@@ -1,5 +1,11 @@
 # Human Evaluation and Feedback
 
+## Full-resolution point clouds — 2026-11-30
+
+Reopen the viewer with your existing project and select frame 0001. Expect
+the point-cloud title to show 786,432 points. Rotate it or click a pixel to
+probe the geometry. Redrawing the full cloud can take longer.
+
 ## Camera-facing point cloud — 2026-11-30
 
 Reopen the viewer with your existing project and choose a frame. The point

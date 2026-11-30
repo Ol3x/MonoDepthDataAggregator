@@ -1,5 +1,11 @@
 # Persistent development log
 
+## Full-resolution point clouds — 2026-11-30
+
+Removed point-cloud subsampling in both previews in response to user
+feedback. The desktop Hypersim run loaded all 786,432 points for frame 1 and
+exercised rotation and pixel probing.
+
 ## Camera-facing point cloud — 2026-11-30
 
 Both preview layouts now open the cloud looking along camera +Z, with +X

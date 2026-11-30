@@ -54,36 +54,33 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
     depth.set_title("Euclidean range")
     figure.colorbar(heatmap, ax=depth, label="m", shrink=0.65)
 
-    indices = np.flatnonzero(geometry_valid)
-    indices = indices[::max(1, (indices.size + 19999) // 20000)]
-    distances = range_m.ravel()[indices]
-    points = rays.reshape(-1, 3)[indices] * distances[:, None]
-    colors = rgb.reshape(-1, 3)[indices]
-    cloud.scatter(*points.T, c=colors, s=1, depthshade=False)
-    if indices.size:
+    distances = range_m[geometry_valid]
+    points = rays[geometry_valid] * distances[:, None]
+    colors = rgb[geometry_valid]
+    cloud.scatter(*points.T, c=colors, s=1, linewidths=0, depthshade=False)
+    if distances.size:
         span = np.ptp(points, axis=0)
         aspect = np.maximum(span, max(float(span.max()) * 0.01, 1e-6))
         cloud.set_box_aspect(aspect, zoom=0.66 if stacked else 1)
     elif stacked:
         cloud.set_box_aspect(None, zoom=0.66)
     cloud.set(xlabel="X right (m)", ylabel="Y down (m)", zlabel="Z forward (m)")
+    separator = "\n" if stacked else " "
+    cloud.set_title(f"Point cloud{separator}({distances.size:,} points)")
     if stacked:
         from matplotlib.ticker import MaxNLocator
 
-        cloud.set_title("Point cloud")
         cloud.tick_params(labelsize=10, pad=0)
         for axis in (cloud.xaxis, cloud.yaxis, cloud.zaxis):
             axis.set_major_locator(MaxNLocator(nbins=4))
             axis.label.set_fontsize(10)
             axis.labelpad = 1
-    else:
-        cloud.set_title(f"Point cloud ({indices.size:,} points)")
 
     markers = [
         axis.plot([], [], marker="+", color="white", markeredgewidth=2, markersize=12)[0]
         for axis in (image, depth)
     ]
-    # A separate artist can highlight pixels omitted from the sampled cloud.
+    # Draw the probe above the cloud so it remains visible among nearby points.
     point_marker, = cloud.plot(
         [], [], [], marker="o", markerfacecolor="none", markeredgecolor="magenta",
         markeredgewidth=2, markersize=9, linestyle="none", zorder=10,

@@ -11,6 +11,26 @@ from ds_utils.preview import draw_sample, sample_figure
 
 
 class PreviewTests(unittest.TestCase):
+    def test_cloud_contains_one_point_per_valid_pixel_above_old_limit(self):
+        shape = (101, 200)
+        valid = np.ones(shape, dtype=bool)
+        valid[21, 45] = False
+        distances = np.arange(1, valid.size + 1, dtype=np.float32).reshape(shape)
+        distances[~valid] = np.nan
+        rays = np.zeros((*shape, 3), dtype=np.float32)
+        rays[..., 2] = -1
+        figure = Figure()
+        draw_sample(
+            figure, rgb=np.zeros((*shape, 3), dtype=np.float32),
+            range_m=distances, rays=rays, geometry_valid=valid, stacked=True,
+        )
+        cloud = figure.axes[2]
+        x, y, z = cloud.collections[0]._offsets3d
+        self.assertEqual(len(z), 20199)
+        np.testing.assert_array_equal(x, 0)
+        np.testing.assert_array_equal(y, 0)
+        np.testing.assert_array_equal(z, -distances[valid])
+
     def test_cloud_opens_with_camera_axes_aligned_to_screen(self):
         for stacked in (False, True):
             with self.subTest(stacked=stacked):
