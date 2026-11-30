@@ -398,3 +398,29 @@ for metadata, arrays in iter_samples(manifest, roots):
     points_m = arrays["rays"][valid] * arrays["range_m"][valid, None]
     print(metadata["dataset"], metadata["source_id"], len(points_m))
 ```
+
+### Apply project-specific processing
+
+Freeze a processing recipe from the exported manifest. This example takes a
+512 × 384 crop starting at source column 128 and row 64, then keeps samples
+with valid geometry in at least 95% of the cropped pixels.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.aggregate freeze "$manifest" \
+    --crop 128 64 512 384 --min-valid-fraction 0.95 > "$project_dir/cropped-recipe.json"
+micromamba run -n monodepth-data-aggregator python -m ds_utils.aggregate audit "$project_dir/cropped-recipe.json"
+```
+
+The version 1 recipe embeds the frozen manifest, crop rectangle and threshold.
+Keep it with the project. The audit emits one JSON record per candidate with
+its identity, measured coverage and inclusion decision. An out-of-bounds crop
+raises an error. Omitting the crop preserves the full image. The default
+coverage threshold is zero, including samples with no valid geometry.
+
+In the Python example above, load the recipe JSON and use
+`ds_utils.aggregate.iter_project_samples(recipe, roots)` in place of
+`iter_samples(manifest, roots)`. All spatial arrays share the same crop,
+including optional provenance masks and calibrated rays. Output pixel (0, 0)
+corresponds to the crop's source origin. When present, the returned pinhole
+principal point is expressed on the cropped grid. The source archive and its
+dataset preprocessing record remain available through the embedded manifest.

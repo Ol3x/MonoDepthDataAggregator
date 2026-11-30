@@ -1,5 +1,9 @@
 # Living development plan
 
+## Project processing recipes — 2026-11-30
+
+Aggregation recipes now cover native-grid crops and a post-crop coverage threshold. Validate a real multi-dataset mixture when another adapter passes its geometry gate.
+
 ## Reading frozen mixtures — 2026-11-30
 
 A model-independent Python iterator now loads frozen selections. Manifest-defined filters and transforms remain open.

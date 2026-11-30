@@ -1,5 +1,9 @@
 # Quality and verification ledger
 
+## Project processing recipes — 2026-11-30
+
+The three real Hypersim crops each had shape 384 × 512 and coverage 1.0. Compared every cropped array with an independent source slice and reverified the original checksums. All 83 tests passed with desktop checks enabled. Synthetic data exercised rejection and the exact coverage boundary.
+
 ## Reading frozen mixtures — 2026-11-30
 
 Executed the README point reconstruction example against the three published Hypersim frames. Each yielded 786,432 points. All 81 tests passed with desktop checks enabled. New fixtures cover optional masks, backward and sideways rays, checksum drift and missing arrays.

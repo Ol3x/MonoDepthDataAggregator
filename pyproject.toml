@@ -17,4 +17,4 @@ hypersim = ["h5py>=3.12"]
 preview = ["matplotlib>=3.8", "polyscope>=2.3"]
 
 [tool.setuptools]
-py-modules = ["ds_utils.geometry", "ds_utils.sample", "ds_utils.storage", "ds_utils.writer", "ds_utils.hypersim", "ds_utils.preview", "ds_utils.browse", "ds_utils.selection", "ds_utils.manifest", "ds_utils.curate", "ds_utils.polyscope_view"]
+py-modules = ["ds_utils.geometry", "ds_utils.sample", "ds_utils.storage", "ds_utils.writer", "ds_utils.hypersim", "ds_utils.preview", "ds_utils.browse", "ds_utils.selection", "ds_utils.manifest", "ds_utils.aggregate", "ds_utils.curate", "ds_utils.polyscope_view"]

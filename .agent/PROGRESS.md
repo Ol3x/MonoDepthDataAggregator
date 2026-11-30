@@ -1,5 +1,9 @@
 # Persistent development log
 
+## Project processing recipes — 2026-11-30
+
+Added a versioned processing recipe, decision audit CLI and iterator over included samples. It embeds the frozen selection and records the native-grid crop and minimum valid geometry fraction.
+
 ## Reading frozen mixtures — 2026-11-30
 
 The manifest iterator verifies archive bytes and validates arrays before yielding a sample with its provenance. It loads one archive per iteration and supports legacy and current manifests.

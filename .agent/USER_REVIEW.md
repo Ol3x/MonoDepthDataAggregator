@@ -1,5 +1,11 @@
 # Human Evaluation and Feedback
 
+## Project processing recipes — 2026-11-30
+
+Run the [project processing example](../README.md#apply-project-specific-processing). For the three published Hypersim frames the example crop gives three inclusion records with valid_fraction 1.0.
+
+Feedback:
+
 ## Reading frozen mixtures — 2026-11-30
 
 Export a manifest and run the [Python consumption example](../README.md#read-the-selected-samples-in-python) from the checkout, setting the manifest filename to your export. Each selected frame should print its dataset, source ID and number of valid points.
