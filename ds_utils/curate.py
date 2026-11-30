@@ -76,6 +76,10 @@ class _CurationWindow:
             line_height = ui_font.metrics("linespace")
             ui_font.configure(size=round(size * 22 / line_height))
         body_font = font.nametofont("TkDefaultFont", root=root)
+        tree_font = body_font.copy()
+        tree_font.configure(size=round(tree_font.cget("size") * 1.45))
+        heading_font = font.nametofont("TkHeadingFont", root=root).copy()
+        heading_font.configure(size=round(heading_font.cget("size") * 1.2))
         style = ttk.Style(root)
         style.theme_use("clam")
         style.configure(".", background="#171b22", foreground="#e8edf3")
@@ -92,14 +96,14 @@ class _CurationWindow:
         style.map("Exclude.TButton", background=[("active", "#75424d")])
         style.configure(
             "Treeview", background="#1b222b", fieldbackground="#1b222b",
-            foreground="#e5ebf1", rowheight=body_font.metrics("linespace") + 14,
-            borderwidth=0, relief="flat", lightcolor="#1b222b",
+            foreground="#f1f5f8", rowheight=tree_font.metrics("linespace") + 14,
+            font=tree_font, borderwidth=0, relief="flat", lightcolor="#1b222b",
             darkcolor="#1b222b", focuscolor="#1b222b",
         )
         style.configure(
             "Treeview.Heading", background="#293541", foreground="#f0f5f8",
             padding=(10, 11), borderwidth=0, relief="flat",
-            font=font.nametofont("TkHeadingFont", root=root),
+            font=heading_font,
         )
         style.configure(
             "TScrollbar", background="#34414d", troughcolor="#1d242d",
@@ -139,7 +143,6 @@ class _CurationWindow:
         self.tree.heading("#0", text="Source hierarchy")
         self.tree.heading("included", text="Included")
         self.tree.column("#0", width=300, minwidth=170)
-        heading_font = font.nametofont("TkHeadingFont", root=root)
         count_width = heading_font.measure("Included") + 16
         self.tree.column("included", width=count_width, stretch=False, anchor="center")
         scrollbar = ttk.Scrollbar(listing, orient="vertical", command=self.tree.yview)
