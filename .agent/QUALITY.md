@@ -1,5 +1,61 @@
 # Quality and verification ledger
 
+## Project-scoped terminal curation — 2026-11-30
+
+- Ran the named Micromamba environment's unittest discovery with 58 passing
+  baseline tests and 61 passing after the change. New tests cover selection
+  precedence, project isolation, interrupted replacement, corrupt state and
+  protected paths. The packaging test built the source archive and wheel
+  with the new terminal modules.
+- Ran the browser in fresh subprocesses against the published Hypersim frame.
+  Verified default exclusion, dataset selection, scene exclusion, exact sample
+  selection, clearing overrides and an independently excluded project. The
+  archive's inode, length and modification time were unchanged.
+- Selection was exercised through the terminal. No graphical selection or
+  aggregation check was performed in this iteration.
+
+## Published sample browsing — 2026-11-30
+
+- Ran `micromamba run -n monodepth-data-aggregator python -m unittest discover
+  -s tests -q`. All 58 tests passed, including metadata-only traversal and
+  diagnostics for damaged, unsupported and symlinked archive entries.
+- Listed the published Hypersim sample under `ai_001_001 / cam_00`. Opened
+  its exact source ID through the browse CLI and drew the four axes in a
+  TkAgg window, which closed on a test timer. This iteration did not
+  repeat the prior native mouse and keyboard interaction checks.
+- Directory scanning and sorting have only been exercised on a single
+  real archive. No large-catalog performance measurements were made.
+
+## Published Hypersim frame and pixel probe — 2026-11-30
+
+- The documented `python -m ds_utils.hypersim` publication command using
+  independently inspected mount fields wrote one 22,808,220-byte archive.
+  Repeating the command preserved the inode and modification time. ZIP CRC
+  checks and metadata comparison passed. Reopened arrays exactly matched
+  the in-memory adapter result at all 786,432 pixels.
+- Reprojected the saved range and rays with the released orientation and
+  compared the resulting metric offsets with the released position map and
+  camera center. Maximum Euclidean residual was 2.105 mm.
+- Opened the saved archive in a 1000 × 560 TkAgg window. Native Tk events
+  selected a range pixel, set its linked RGB and XYZ markers, cleared the
+  probe with Escape and rotated the cloud. Reviewed the rendered PNG and
+  verified the highlighted point remained visible over the cloud.
+- The named Micromamba environment passed the 56-test baseline and all
+  57 tests with the new probe, including under `python -O`. The new regression
+  covers a non-pinhole ray with negative Z and a pixel with missing range.
+  No curation or aggregation workflows exist to exercise in this preview.
+
+## Standalone archive preview evidence — 2026-11-30
+
+- The persistent `monodepth-data-aggregator` Micromamba environment passed all
+  56 tests before and after the change. The preview command displayed help and
+  exited with status 1 and a concise error for a non-ZIP input.
+- Loaded Hypersim `ai_001_001/cam_00/0` from the configured raw root. The
+  archive reader returned display arrays equal to the originals after an
+  in-memory ZIP round trip. A Matplotlib Agg draw rendered RGB, range and a
+  cloud containing 19,661 sampled points from 786,432 valid pixels. The new
+  command's interactive desktop session remains unverified.
+
 ## 2026-11-30 Hypersim calibration evidence
 
 - `micromamba create --yes --file environment.yml` succeeded on the approved

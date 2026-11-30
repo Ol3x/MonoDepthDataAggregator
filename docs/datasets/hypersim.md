@@ -62,5 +62,10 @@ directions with NaN range. The maximum rendered point discrepancy from
 independent matrix rays was 3.04 mm. `ai_007_005/cam_00` used a physical
 camera with nonzero lens shift. It had 786,432 valid points and a 6.89 mm
 maximum discrepancy. Both archives round-tripped in memory and both
-previews rendered with Agg. Publication to the configured standardized
-directory remains blocked by its read-only mount.
+previews rendered with Agg. The configured standardized mount later became
+writable in the sandbox. Frame `ai_001_001/cam_00/0` was published there and
+an identical retry returned the same archive. The on-disk RGB, range, rays
+and validity mask equaled the adapter's arrays. Reconstructing its points
+and transforming them into world axes gave a maximum residual of 2.105 mm
+from the released world positions relative to the camera center. The saved
+archive was also exercised in the TkAgg preview.

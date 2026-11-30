@@ -1,5 +1,44 @@
 # Persistent development log
 
+## Project-scoped terminal curation — 2026-11-30
+
+- Added persistent dataset, hierarchy and exact sample rules to the terminal
+  browser. An actual Hypersim archive was selected and excluded across two
+  independent project files. No dataset writes were needed.
+- The persistent Micromamba environment was still available. Six raw roots
+  were readable. RDR2 remained absent and structured3D and irs unconfigured.
+- Next, build a reproducible manifest from a selected set and verify that
+  missing or changed archives are detected on reuse.
+
+## Published sample browsing — 2026-11-30
+
+- Added terminal listing by release and hierarchy prefix, plus preview by
+  source ID. Verified both against the existing published Hypersim frame.
+- Six configured raw roots were readable. RDR2 was absent. Used the
+  existing named Micromamba environment. The browser only read data.
+- Git staging failed because the Git directory is read-only. The next
+  milestone is project-scoped selection and persistence.
+
+## Published Hypersim sample and linked pixel probe — 2026-11-30
+
+- Confirmed the configured Hypersim std bind mount was writable. Published
+  `ai_001_001/cam_00/0`, retried idempotently and reopened the resulting ZIP.
+  Six configured raw roots were readable. RDR2 remains absent, and the two
+  unconfigured datasets still need local entries if acquired.
+- Added a linked RGB, range and cloud pixel probe. Verified it on the saved
+  frame in a TkAgg window and exercised signed rays and missing range with
+  a synthetic regression test. See QUALITY.md for geometry and GUI evidence.
+- The read-only Git mount blocks the local checkpoint. Resume with logical
+  hierarchy browsing over published archives.
+
+## Standalone Hypersim archive preview — 2026-11-30
+
+- Added a command to reopen a standardized archive independently of conversion.
+  Six configured raw roots were present. The RDR2 raw path remained absent.
+- Verified the reader and rendering with a real Hypersim frame in memory.
+  The configured Hypersim volume remains read-only, so publication is still
+  pending. The read-only Git mount prevents a local checkpoint.
+
 ## 2026-11-30 — Hypersim calibration and persistent environment
 
 - Created the persistent named environment from `environment.yml` after

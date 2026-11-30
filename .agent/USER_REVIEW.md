@@ -1,8 +1,59 @@
 # Human Evaluation and Feedback
 
+## Save a curation project — 2026-11-30
+
+Run the three commands in [Save choices in a curation project](../README.md#save-choices-in-a-curation-project).
+Expect `[ ]` beside the sample after excluding its scene. Repeat the scene
+command with `--clear`, then list again. Expect `[x]`. A different project
+filename starts with `[ ]`. Selection is available through the terminal on
+Linux. Export and graphical selection are pending. Record any friction with
+the commands or selection precedence in the feedback section below.
+
+## Browse published samples — 2026-11-30
+
+Run the two commands in [Browse published samples](../README.md#browse-published-samples)
+from the checkout. The first should show the release, scene and camera above
+the frame's source ID. The second should open RGB, range and a rotatable
+point cloud for that frame. If the first command returns no matches, check
+the configured Hypersim std directory for the published archive. The
+browser scans metadata on each invocation. Record feedback in the existing
+section below. Previous acquisition questions remain open.
+
 This file is maintained jointly by the development agent and the user.
 
 ## Latest development session
+
+### Inspect the published Hypersim frame — 2026-11-30
+
+The first frame of `ai_001_001/cam_00` is saved under the configured Hypersim
+`std` directory. From the checkout, reopen it with the following commands.
+
+```bash
+std=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["hypersim"]["std"])')
+archive="$std/b7d4e0958fc9a89dadfaed6591c4898139ea01d785af16e65b0f978a83d69d7b.zip"
+micromamba run -n monodepth-data-aggregator python -m ds_utils.preview "$archive"
+```
+
+Expect aligned RGB and range views for a 1024 × 768 frame. Click either
+image to display the same source pixel in both and highlight its 3D point.
+Press Escape to clear the probe. Drag the cloud to rotate it. An interactive
+Matplotlib backend is required. Use the toolbar zoom to target individual
+pixels at reduced display sizes. The RDR2 mount and acquisition questions
+remain open. Record preview feedback in the existing feedback section.
+
+### Reopen a standardized archive — 2026-11-30
+
+Set `archive` to an existing standardized ZIP path and run from the checkout:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.preview "$archive"
+```
+
+With an interactive desktop backend, expect aligned RGB and range views and
+a rotatable point cloud. Corrupt ZIP files produce an error with the path.
+The configured Hypersim output volume remains read-only. The real-frame
+round trip was checked in memory and rendered with Agg. Record any viewer
+defects in the feedback section below.
 
 ### Hypersim frames with missing geometry — 2026-11-30
 

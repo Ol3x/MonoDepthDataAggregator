@@ -54,7 +54,7 @@ For example, `ai_001_003 cam_00 0` has 35,345 unrendered pixels. These pixels
 retain their calibrated directions and have missing range.
 
 For publication, confirm the configured `std` path already exists on the
-intended writable filesystem. Use `findmnt -n -T "$std" -o TARGET,SOURCE,FSROOT`
+intended writable filesystem. Use `findmnt -n --nofsroot -T "$std" -o TARGET,SOURCE,FSROOT`
 with that path, and verify that the reported mount and source are the intended
 volume. Pass its confirmed values as shown below.
 
@@ -68,6 +68,20 @@ colored point cloud. The point cloud can be rotated with the mouse. The
 viewer renders in memory. Repeating publication with identical content
 returns the same archive. See the [Hypersim release notes and validation
 scope](docs/datasets/hypersim.md).
+
+To reopen an existing archive on a desktop with an interactive Matplotlib
+backend, set `archive` to the path printed at publication and run:
+
+```bash
+mamba run -n monodepth-data-aggregator python -m ds_utils.preview "$archive"
+```
+
+Click the RGB image or range map to mark the same pixel in both views.
+For valid geometry, the viewer displays its Euclidean range and camera-space
+XYZ coordinates and circles its point in the cloud. Missing geometry is
+shown as missing range. Press Escape to clear the probe. Use the toolbar's
+zoom tool to inspect individual source pixels when the image is displayed
+smaller than its native resolution.
 
 ## Validate a sample
 
@@ -207,3 +221,56 @@ The result describes the current mount namespace and free space. Device names
 can change between boots. Confirm the source against the intended volume before
 using it. The draft writer holds the verified directory open and reports I/O
 failures. Run the legacy scripts only as reference material.
+
+## Browse published samples
+
+From the checkout, list published Hypersim samples by release, scene and
+camera. Omit the scene and camera arguments to list the full dataset.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 cam_00
+```
+
+Copy the indented source ID to open the frame in the linked RGB, metric
+range and point-cloud preview. This requires an interactive display.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 cam_00 \
+    --open 'evermotion_dataset/scenes/ai_001_001/images/scene_cam_00_final_hdf5/frame.0000.color.hdf5'
+```
+
+The command reads metadata from ZIP files directly under the configured
+`std` directory. It reports unreadable metadata on stderr and continues
+listing usable records. Sample arrays are read when a frame is opened.
+Pass `--release` if a source ID appears in multiple releases. Each invocation
+scans the directory, and listing holds the matching metadata records in
+memory for sorting.
+
+## Save choices in a curation project
+
+Run these commands from the checkout on Linux. Use an existing project
+directory outside the configured dataset directories. A new project starts
+with every sample excluded.
+
+```bash
+project_dir=$(mktemp -d)
+project="$project_dir/keep.json"
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --project "$project" --select
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 --project "$project" --exclude
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --project "$project"
+```
+
+The sample in `ai_001_001` displays `[ ]`. Change `--exclude` to
+`--clear` to remove the scene rule and inherit the dataset selection.
+The same positional hierarchy arguments work for camera or deeper groups.
+For a sample edit, omit the positional hierarchy and pass both
+`--release 'Hypersim public image release (ICCV 2021)'` and
+`--sample SOURCE_ID`, using the source ID printed beneath the release and
+hierarchy headings. Use a different project file for an independent selection.
+
+An exact sample rule takes precedence. Otherwise the longest matching
+hierarchy prefix wins, with release-specific rules winning ties. A dataset
+rule supplies the fallback. Group rules also apply to matching archives
+published later. Project edits save rules without scanning the catalog.
+Listing evaluates those rules against the current catalog. Project edits
+never write standardized archives.

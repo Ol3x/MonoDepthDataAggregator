@@ -9,9 +9,9 @@ Status as of 2026-11-30. The baseline repository and configured storage were ins
 | P0 | Specify canonical geometry and data contract | Written conventions, source-backed decisions and independent analytic tests | Scalar geometry and v1 spatial array validation synthetic-tested. Metadata validation, calibration correspondence and serialization pending |
 | P0 | Validate NYUv2 reference behavior | Primary-source audit, synthetic HDF5 tests, real-data check if authorized and available | Projection audit and bounded real depth-field comparison complete. Labeled depth frame and pixel origin unresolved |
 | P0 | Reliable conversion and indexing | Stable source IDs, hierarchy mapping, crash/retry tests, no input mutation | Writer and preflight tested. Hypersim scene/camera provenance preserved. Indexing pending |
-| P0 | First real frame | Convert, verify, publish and inspect one local frame | Hypersim converted and previewed. Publication blocked by read-only mount |
-| P1 | First complete vertical slice | Convert fixture, visualize, select, aggregate, reproduce manifest | Conversion and preview exercised. Curation and aggregation pending |
-| P1 | Interactive curation | Executed UI tests, independent project isolation, hierarchy and selection semantics | Pending |
+| P0 | First real frame | Convert, verify, publish and inspect one local frame | Complete for Hypersim `ai_001_001/cam_00/0`. Verified on disk and in TkAgg |
+| P1 | First complete vertical slice | Convert fixture, visualize, select, aggregate, reproduce manifest | Conversion, preview and project selection exercised. Aggregation pending |
+| P1 | Interactive curation | Executed UI tests, independent project isolation, hierarchy and selection semantics | Terminal selection verified. Graphical integration pending |
 | P1 | Audit remaining existing adapters | Per-dataset evidence and validation status | Pending |
 | P1 | Public documentation and CI | Clean environment install, examples, documented limitations and passing checks | Pending |
 | P2 | Measure and improve scaling | Reproducible benchmarks and justified improvements | Pending |
@@ -31,11 +31,15 @@ in a later visualization milestone.
 
 ## Active iteration
 The [Hypersim workflow](../README.md#convert-and-inspect-one-hypersim-frame)
-converts and previews one real frame using per-pixel directions and published
-metric range. The next gate is publishing and reading back the archive on the
-confirmed writable volume. In-memory validation now also covers one
-lens-shift frame and one frame with calibrated directions at unrendered
+now publishes, reopens and previews one real frame on the configured volume.
+The preview supports a linked pixel probe. In-memory validation also covers
+one lens-shift frame and one frame with calibrated directions at unrendered
 pixels. NYU output remains gated on the labeled depth convention.
+
+The terminal browser now lists published archives by stored release,
+scene and camera and opens an exact source ID in the preview. Browsing can now show effective choices from independent project files. Next,
+produce a reproducible manifest of the selected archives and detect changes
+to its inputs.
 
 ## Blockers / decisions
 Fresh Micromamba environments used cached conda-forge packages and NumPy wheels. Online dependency resolution remains unverified here. The preflight requires Linux procfs and caller-confirmed mount identity. It reports a snapshot. Live mount changes, quota and write failures must be handled by the writer. The NYU reference script requires h5py and an external projective geometry helper. The toolbox projects points into the RGB frame while storing depth-camera scalar values, and the labeled file's exact preparation path remains open. The toolbox also uses different pixel origins in its back-projection and rectification routines. Inspect independent labeled-release evidence before connecting a metric NYU writer. Legacy writers still reference the former `data_processing` namespace and configuration names. See USER_REVIEW.md for storage and environment blockers.
