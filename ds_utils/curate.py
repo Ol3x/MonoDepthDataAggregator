@@ -114,12 +114,12 @@ class _CurationWindow:
         style.configure("Vertical.TScrollbar", background="#34414d", troughcolor="#1d242d")
         style.map("Treeview", background=[("selected", "#176a64")], foreground=[("selected", "#ffffff")])
         panes = ttk.Panedwindow(root, orient="horizontal")
+        self.panes = panes
         panes.pack(fill="both", expand=True)
         sidebar = ttk.Frame(panes, padding=8)
         viewer = ttk.Frame(panes, padding=8)
         panes.add(sidebar, weight=0)
         panes.add(viewer, weight=1)
-        root.after_idle(lambda: panes.sashpos(0, int(root.winfo_width() * 0.30)))
 
         controls = ttk.Frame(sidebar)
         controls.pack(side="bottom", fill="x", pady=(8, 0))
@@ -193,6 +193,13 @@ class _CurationWindow:
         self.tree.selection_set(dataset_row)
         self.tree.focus(dataset_row)
         self.tree.focus_set()
+        root.bind("<Map>", self._set_initial_sash, add="+")
+        root.after(300, self._set_initial_sash)
+
+    def _set_initial_sash(self, _event=None):
+        width = self.root.winfo_width()
+        if width > 1000:
+            self.panes.sashpos(0, int(width * 0.30))
 
     def _tree_hover(self, event):
         row = self.tree.identify_row(event.y)
