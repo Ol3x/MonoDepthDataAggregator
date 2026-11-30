@@ -338,7 +338,7 @@ class _CurationWindow:
         rows = max(1, len(self.gallery_samples))
         if self.gallery_single_sample:
             grid = self.figure.add_gridspec(
-                3, 2, height_ratios=(1.0, 1.0, 0.8), hspace=0.32, wspace=0.16,
+                3, 2, height_ratios=(1.0, 1.0, 0.8), hspace=0.12, wspace=0.16,
             )
             positions = ((0, 0), (0, 1), (1, 0), (1, 1))
             axes = (
@@ -349,7 +349,7 @@ class _CurationWindow:
         else:
             grid = self.figure.add_gridspec(
                 rows, 5, height_ratios=[1] * rows,
-                width_ratios=(1.1, 1.1, 1.1, 1.1, 1.0), hspace=0.38, wspace=0.16,
+                width_ratios=(1.1, 1.1, 1.1, 1.1, 1.0), hspace=0.18, wspace=0.16,
             )
             gallery_layout = [
                 (sample, tuple(self.figure.add_subplot(grid[index, column]) for column in range(5)))
