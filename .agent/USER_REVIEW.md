@@ -1,11 +1,18 @@
 # Human Evaluation and Feedback
 
-## Scene previews and WebGL sample view — 2026-11-30
+## Polyscope desktop renderer — 2026-11-30
+
+The sample 3D view now opens in Polyscope. Confirm the Tk curation window
+remains responsive while the Polyscope window is open. The point cloud
+should contain every pixel with valid geometry, colored from RGB, facing +Z,
+with +Y down and +X right.
+
+## Scene previews and Polyscope sample view — 2026-11-30
 
 To try the new flow, open the curation window and select the ai_001_001
 scene row. It should show paired RGB and range previews for its three
 published frames. Click a preview or frame row to open a browser tab with
-the full point cloud. The browser needs WebGL enabled.
+the full point cloud. The desktop needs OpenGL 3.3 support.
 
 ## Full-resolution point clouds — 2026-11-30
 

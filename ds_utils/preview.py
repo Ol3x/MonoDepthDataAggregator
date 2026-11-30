@@ -128,38 +128,15 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
 
 
 
-def open_webgl_sample(*, rgb, range_m, rays, geometry_valid, title="Depth sample"):
-    """Open every geometrically valid pixel in a GPU-rendered browser view."""
-    import tempfile
-    import webbrowser
+def open_polyscope_sample(archive_path):
+    """Launch the independent Polyscope viewer process for a standardized sample."""
+    import subprocess
+    import sys
 
-    import plotly.graph_objects as go
+    return subprocess.Popen([
+        sys.executable, "-m", "ds_utils.polyscope_view", str(archive_path),
+    ])
 
-    distances = range_m[geometry_valid]
-    points = rays[geometry_valid] * distances[:, None]
-    colors = np.rint(np.clip(rgb[geometry_valid], 0, 1) * 255).astype(np.uint8)
-    color_strings = [f"rgb({r},{g},{b})" for r, g, b in colors]
-    figure = go.Figure(go.Scatter3d(
-        x=points[:, 0], y=points[:, 1], z=points[:, 2],
-        mode="markers",
-        marker={"size": 2, "color": color_strings},
-        hovertemplate="X %{x:.3f} m<br>Y %{y:.3f} m<br>Z %{z:.3f} m<extra></extra>",
-    ))
-    figure.update_layout(
-        title=f"{title} · {len(points):,} points",
-        scene={
-            "xaxis_title": "X right (m)", "yaxis_title": "Y down (m)",
-            "zaxis_title": "Z forward (m)", "aspectmode": "data",
-            "camera": {"eye": {"x": 0, "y": 0, "z": 2}, "up": {"x": 0, "y": -1, "z": 0}},
-        },
-        margin={"l": 0, "r": 0, "t": 42, "b": 0},
-    )
-    handle = tempfile.NamedTemporaryFile(prefix="mdda-sample-", suffix=".html", delete=False)
-    handle.close()
-    figure.write_html(handle.name, include_plotlyjs="cdn")
-    if not webbrowser.open(f"file://{handle.name}"):
-        raise RuntimeError("Could not open the sample view in a browser")
-    return handle.name
 
 def show_sample(**arrays):
     from matplotlib import pyplot as plt

@@ -7,7 +7,7 @@ from matplotlib.backend_bases import key_press_handler
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 
-from .preview import open_webgl_sample
+from .preview import open_polyscope_sample
 from .selection import Scope, is_selected, read_rules, update_rule
 from .storage import StoragePreflightError
 
@@ -165,7 +165,7 @@ class _CurationWindow:
                 self.preview_error.configure(text=str(exc))
                 self.preview_error.pack(fill="x", after=self.detail)
             else:
-                open_webgl_sample(**arrays, title=sample.source_id)
+                open_polyscope_sample(sample.path)
             self.canvas.draw_idle()
             return
 
@@ -217,7 +217,7 @@ class _CurationWindow:
         for axis in self.figure.axes:
             if axis is event.inaxes and hasattr(axis, "_mdda_sample"):
                 arrays = self.open_sample(axis._mdda_sample)
-                open_webgl_sample(**arrays, title=axis._mdda_sample.source_id)
+                open_polyscope_sample(axis._mdda_sample.path)
                 return
 
     def _edit(self, value):

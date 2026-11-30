@@ -302,7 +302,7 @@ never write standardized archives.
 
 ### Curate with the desktop viewer
 
-From the checkout on a desktop with Tk, Matplotlib and a WebGL-capable browser available, open
+From the checkout on a desktop with Tk, Matplotlib and OpenGL available, open
 the same project in the graphical browser.
 
 ```bash
@@ -318,7 +318,7 @@ are available to terminal listing and manifest export.
 
 Select a scene row to see RGB and Euclidean range previews for every
 published sample beneath it. Click a preview or its sample row to open the
-full-resolution 3D point cloud in your browser. The cloud uses WebGL,
+full-resolution 3D point cloud in Polyscope,
 preserves one point per pixel with valid geometry, and opens facing forward
 along the camera axis with +X right and +Y down. Drag to rotate and hover
 points to inspect their 3D coordinates. The sample arrays remain at native

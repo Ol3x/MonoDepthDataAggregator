@@ -1,5 +1,11 @@
 # Persistent development log
 
+## Polyscope desktop renderer — 2026-11-30
+
+Replaced the Plotly browser viewer with a separate Polyscope process for
+samples. The Tk window now remains responsive while Polyscope manages its
+OpenGL context.
+
 ## Scene previews and WebGL sample view — 2026-11-30
 
 The curation window now displays all descendant samples as paired RGB and

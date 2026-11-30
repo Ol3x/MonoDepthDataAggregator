@@ -1,5 +1,13 @@
 # Quality and verification ledger
 
+## Polyscope desktop renderer — 2026-11-30
+
+The existing 75-test suite passed before switching rendering backends.
+Confirmed the installed Polyscope wheel imports and reviewed its documented
+camera direction options. Full desktop Polyscope launch remains to be
+visually verified because the automated test session did not exercise the
+native OpenGL window.
+
 ## Scene previews and WebGL sample view — 2026-11-30
 
 The 75-test suite passed, with one desktop test skipped because the run did
