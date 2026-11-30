@@ -79,6 +79,11 @@ class _CurationWindow:
             foreground="#e1e4e8", rowheight=body_font.metrics("linespace") + 8,
         )
         style.configure("Treeview.Heading", background="#30353e", foreground="#f0f2f5")
+        style.configure(
+            "TScrollbar", background="#3a404a", troughcolor="#1d2026",
+            bordercolor="#24272e", arrowcolor="#d4d8de",
+        )
+        style.map("TScrollbar", background=[("active", "#505865")])
         style.map("Treeview", background=[("selected", "#405d78")], foreground=[("selected", "#ffffff")])
         panes = ttk.Panedwindow(root, orient="horizontal")
         panes.pack(fill="both", expand=True)
