@@ -36,6 +36,8 @@ class ManifestTests(unittest.TestCase):
                  for name, path in (("a", earlier), ("z", later))],
             )
             self.assertEqual(manifest, create_manifest(roots, rules))
+            fallback = create_manifest(roots, {}, default_include=True)
+            self.assertEqual([item["source_id"] for item in fallback["samples"]], ["a", "z"])
             self.assertEqual(create_manifest(roots, {}), {"version": 1, "samples": []})
             self.publish(root, "new")
             verify_manifest(manifest, roots)

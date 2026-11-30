@@ -275,7 +275,8 @@ memory for sorting.
 
 Run these commands from the checkout on Linux. Use an existing project
 directory outside the configured dataset directories. A new project starts
-with every sample excluded.
+with every sample excluded unless its default policy is changed in the
+curation window. Exact sample and hierarchy rules override that fallback.
 
 ```bash
 project_dir=$(mktemp -d)
@@ -295,10 +296,10 @@ hierarchy headings. Use a different project file for an independent selection.
 
 An exact sample rule takes precedence. Otherwise the longest matching
 hierarchy prefix wins, with release-specific rules winning ties. A dataset
-rule supplies the fallback. Group rules also apply to matching archives
-published later. Project edits save rules without scanning the catalog.
-Listing evaluates those rules against the current catalog. Project edits
-never write standardized archives.
+rule supplies the next fallback, followed by the project default inclusion
+policy. Group rules also apply to matching archives published later. Project
+edits save rules without scanning the catalog. Listing evaluates those rules
+against the current catalog. Project edits never write standardized archives.
 
 ### Curate with the desktop viewer
 
@@ -311,10 +312,13 @@ micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim -
 
 Expand the release, scene and camera rows to find published frames. Use
 the arrow keys to move through the tree or click a row. Group rows show
-included and total sample counts. Each row has Include and Exclude
-checkboxes. Check one to set that row's rule. Click the checked box again
-to clear the rule and inherit the parent choice. Edits save immediately to
-the project file and are available to terminal listing and manifest export.
+included and total sample counts. Each row has one Include checkbox; clicking
+it flips that row's effective inclusion and saves a rule. Right-click its
+checkbox to clear the rule and inherit from its parent or the project default.
+Use **Include uncurated samples by default** above the hierarchy to choose
+whether samples without a matching rule are included or excluded. Edits save
+immediately to the project file and are available to terminal listing and
+manifest export.
 
 Select a scene row to see one row per sample with RGB, Z-depth, an RGB/Z-depth overlay for checking pixel alignment,
 the unit-ray Z component and a valid Z-depth histogram. All image views

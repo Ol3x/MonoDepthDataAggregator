@@ -10,8 +10,19 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolb
 from matplotlib.figure import Figure
 
 from .preview import depth_to_viz, open_polyscope_sample
-from .selection import Scope, is_selected, read_rules, update_rule
+from .selection import (
+    Scope, is_selected, read_rules,
+    update_default_include, update_rule,
+)
 from .storage import StoragePreflightError
+
+
+def _scope_selected(rules, scope, default_include):
+    if scope.release is None:
+        return rules.get(Scope(scope.dataset), default_include)
+    return is_selected(
+        rules, scope.dataset, scope.release, scope.hierarchy, None, default_include
+    )
 
 
 def _single_monitor_geometry():
@@ -48,10 +59,11 @@ print(json.dumps(monitors))
 
 
 class _CurationWindow:
-    def __init__(self, root, dataset, samples, project, rules, protected_roots, open_sample):
+    def __init__(self, root, dataset, samples, project, rules, default_include, protected_roots, open_sample):
         self.root = root
         self.project = project
         self.rules = rules
+        self.default_include = default_include
         self.protected_roots = protected_roots
         self.open_sample = open_sample
         self.scopes = {}
@@ -77,7 +89,7 @@ class _CurationWindow:
             ui_font.configure(size=round(size * 22 / line_height))
         body_font = font.nametofont("TkDefaultFont", root=root)
         tree_font = body_font.copy()
-        tree_font.configure(size=round(tree_font.cget("size") * 1.45))
+        tree_font.configure(size=round(tree_font.cget("size") * 1.65))
         heading_font = font.nametofont("TkHeadingFont", root=root).copy()
         heading_font.configure(size=round(heading_font.cget("size") * 1.2))
         style = ttk.Style(root)
@@ -86,17 +98,20 @@ class _CurationWindow:
         style.configure("TFrame", background="#171b22")
         style.configure("TLabel", background="#171b22", foreground="#e8edf3")
         style.configure(
+            "TCheckbutton", background="#171b22", foreground="#f1f5f8",
+            font=tree_font, padding=5,
+        )
+        style.map("TCheckbutton", background=[("active", "#171b22")], foreground=[("active", "#ffffff")])
+        style.configure(
             "TButton", background="#283440", foreground="#f3f7fa",
             padding=(18, 13), font=font.nametofont("TkDefaultFont", root=root),
         )
         style.map("TButton", background=[("active", "#385160")], foreground=[("disabled", "#77818c")])
         style.configure("Include.TButton", background="#176a64", foreground="#f2fffd", padding=(18, 13))
         style.map("Include.TButton", background=[("active", "#21877d")])
-        style.configure("Exclude.TButton", background="#57363e", foreground="#fff2f3", padding=(18, 13))
-        style.map("Exclude.TButton", background=[("active", "#75424d")])
         style.configure(
             "Treeview", background="#1b222b", fieldbackground="#1b222b",
-            foreground="#f1f5f8", rowheight=tree_font.metrics("linespace") + 3,
+            foreground="#f1f5f8", rowheight=tree_font.metrics("linespace") + 20,
             font=tree_font, indicatorsize=24, indicatormargins=(8, 6),
             borderwidth=0, relief="flat", lightcolor="#1b222b",
             darkcolor="#1b222b", focuscolor="#1b222b",
@@ -114,7 +129,7 @@ class _CurationWindow:
         style.configure("Horizontal.TScrollbar", background="#34414d", troughcolor="#1d242d")
         style.configure("Vertical.TScrollbar", background="#34414d", troughcolor="#1d242d")
         style.map("Treeview", background=[("selected", "#176a64")], foreground=[("selected", "#ffffff")])
-        style.configure("Treeview", indicatorsize=30)
+        style.configure("Treeview", indicatorsize=34)
         panes = ttk.Panedwindow(root, orient="horizontal")
         self.panes = panes
         panes.pack(fill="both", expand=True)
@@ -123,18 +138,22 @@ class _CurationWindow:
         panes.add(sidebar, weight=0)
         panes.add(viewer, weight=1)
 
+        self.default_var = tk.BooleanVar(value=default_include)
+        self.default_toggle = ttk.Checkbutton(
+            sidebar, text="Include uncurated samples by default",
+            variable=self.default_var, command=self._toggle_default_include,
+        )
+        self.default_toggle.pack(fill="x", padx=8, pady=(4, 12), anchor="w")
         listing = ttk.Frame(sidebar)
         listing.pack(fill="both", expand=True)
-        self.tree = ttk.Treeview(listing, columns=("include_rule", "exclude_rule", "included"), selectmode="browse")
+        self.tree = ttk.Treeview(listing, columns=("include_rule", "included"), selectmode="browse")
         self.tree.heading("#0", text="Source hierarchy")
         self.tree.heading("include_rule", text="Include")
-        self.tree.heading("exclude_rule", text="Exclude")
-        self.tree.heading("included", text="Selected")
+        self.tree.heading("included", text="Included")
         self.tree.column("#0", width=300, minwidth=170)
-        rule_width = heading_font.measure("☑") + 30
-        count_width = heading_font.measure("Selected") + 28
-        for column in ("include_rule", "exclude_rule"):
-            self.tree.column(column, width=rule_width, minwidth=rule_width, stretch=False, anchor="center")
+        rule_width = max(58, heading_font.measure("Include") + 16)
+        count_width = heading_font.measure("Included") + 30
+        self.tree.column("include_rule", width=rule_width, minwidth=rule_width, stretch=False, anchor="center")
         self.tree.column("included", width=count_width, stretch=False, anchor="center")
         scrollbar = ttk.Scrollbar(listing, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -145,6 +164,7 @@ class _CurationWindow:
         self.hover_after_id = None
         self.hover_popup = None
         self.tree.bind("<Button-1>", self._toggle_tree_rule, add="+")
+        self.tree.bind("<Button-3>", self._clear_tree_rule, add="+")
         self.tree.bind("<Motion>", self._tree_hover)
         self.tree.bind("<Leave>", self._tree_leave)
 
@@ -277,18 +297,24 @@ class _CurationWindow:
         for row, sample in self.samples.items():
             scope = self.scopes[row]
             selected = is_selected(
-                self.rules, scope.dataset, sample.release, sample.hierarchy, sample.source_id
+                self.rules, scope.dataset, sample.release, sample.hierarchy, sample.source_id,
+                self.default_include,
             )
             self.tree.set(row, "included", "Yes" if selected else "No")
+            self.tree.set(row, "include_rule", "☑" if selected else "☐")
             parent = self.tree.parent(row)
             while parent:
                 counts[parent][0] += selected
                 counts[parent][1] += 1
                 parent = self.tree.parent(parent)
         for row, scope in self.scopes.items():
-            rule = self.rules.get(scope)
-            self.tree.set(row, "include_rule", "☑" if rule is True else "☐")
-            self.tree.set(row, "exclude_rule", "☑" if rule is False else "☐")
+            selected = is_selected(
+                self.rules, scope.dataset, scope.release, scope.hierarchy,
+                self.samples[row].source_id, self.default_include,
+            ) if row in self.samples else _scope_selected(
+                self.rules, scope, self.default_include
+            )
+            self.tree.set(row, "include_rule", "☑" if selected else "☐")
         for row, (included, total) in counts.items():
             if total:
                 self.tree.set(row, "included", f"{included}/{total}")
@@ -413,6 +439,8 @@ class _CurationWindow:
             rgb_axis, depth_axis, interpolated_depth_axis, ray_z_axis, histogram_axis = axes
             if error:
                 rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)
+                self.preview_error.configure(text=f"Cannot preview {sample.source_id}: {error}")
+                self.preview_error.pack(fill="x", after=self.detail)
                 continue
             rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
             rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#ffffff", fontsize=10, fontweight="semibold")
@@ -475,14 +503,17 @@ class _CurationWindow:
     def _toggle_tree_rule(self, event):
         row = self.tree.identify_row(event.y)
         column = self.tree.identify_column(event.x)
-        if not row or column not in ("#1", "#2"):
+        if not row or column != "#1":
             return
         self.tree.selection_set(row)
         self.tree.focus(row)
         scope = self.scopes[row]
-        selected_rule = self.rules.get(scope)
-        requested = column == "#1"
-        value = None if selected_rule is requested else requested
+        sample = self.samples.get(row)
+        effective = is_selected(
+            self.rules, scope.dataset, sample.release, sample.hierarchy,
+            sample.source_id, self.default_include,
+        ) if sample else _scope_selected(self.rules, scope, self.default_include)
+        value = not effective
         try:
             update_rule(self.project, scope, value, protected_roots=self.protected_roots)
             self.rules = read_rules(self.project)
@@ -493,15 +524,42 @@ class _CurationWindow:
         self.notice.configure(text=f"Saved project {self.project.name}")
         return "break"
 
+    def _clear_tree_rule(self, event):
+        row = self.tree.identify_row(event.y)
+        if not row or self.tree.identify_column(event.x) != "#1":
+            return
+        try:
+            update_rule(self.project, self.scopes[row], None, protected_roots=self.protected_roots)
+            self.rules = read_rules(self.project)
+        except (OSError, ValueError, StoragePreflightError) as exc:
+            self.notice.configure(text=f"Could not save project\n{exc}")
+            return "break"
+        self._refresh_counts()
+        self.notice.configure(text="Cleared row rule; inherited inclusion policy")
+        return "break"
 
-def show_curation(dataset, samples, project, rules, protected_roots, *, open_sample):
+    def _toggle_default_include(self):
+        value = bool(self.default_var.get())
+        try:
+            update_default_include(self.project, value, protected_roots=self.protected_roots)
+            self.default_include = value
+            self._refresh_counts()
+        except (OSError, ValueError, StoragePreflightError) as exc:
+            self.default_var.set(self.default_include)
+            self.notice.configure(text=f"Could not save project\n{exc}")
+            return
+        policy = "include" if value else "exclude"
+        self.notice.configure(text=f"Uncurated samples will {policy} by default")
+
+
+def show_curation(dataset, samples, project, rules, default_include, protected_roots, *, open_sample):
     """Run a desktop session over one published dataset and one project."""
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         raise ValueError(f"Graphical curation needs a desktop display ({exc})") from exc
     try:
-        window = _CurationWindow(root, dataset, samples, project, rules, protected_roots, open_sample)
+        window = _CurationWindow(root, dataset, samples, project, rules, default_include, protected_roots, open_sample)
         root.protocol("WM_DELETE_WINDOW", root.quit)
         root.mainloop()
     finally:

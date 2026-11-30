@@ -1,5 +1,14 @@
 # Persistent development log
 
+## Larger hierarchy controls and project inclusion default — 2026-11-30
+
+Replaced the GUI's Include and Exclude columns with one effective Include
+checkbox per hierarchy row. Clicking writes the opposite of the effective
+state; right-click clears the explicit rule. Added a persisted project policy
+for uncurated samples, and wired it through listing and manifest generation.
+Raised hierarchy row height and text size for larger, easier-to-hit controls.
+Version 1 project files retain their exclude-by-default behavior.
+
 ## Separate 2D sample inspection from 3D launch — 2026-11-30
 
 Selecting a sample now displays only its 2D row. A dedicated Open 3D view button launches Polyscope. Clicking a sample in the scene gallery selects it without launching 3D.

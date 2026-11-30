@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import time
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -36,7 +37,7 @@ class DesktopCurationTests(unittest.TestCase):
             root = tk.Tk()
             self.addCleanup(root.destroy)
             window = _CurationWindow(
-                root, "hypersim", samples, project, {}, [catalog],
+                root, "hypersim", samples, project, {}, False, [catalog],
                 lambda sample: browse.read_published_preview(sample, "hypersim"),
             )
             root.update()
@@ -52,34 +53,48 @@ class DesktopCurationTests(unittest.TestCase):
                 tree.selection_set(row)
                 root.update()
 
+            def click_include(row):
+                x, y, width, height = tree.bbox(row, "#1")
+                tree.event_generate("<Button-1>", x=x + width // 2, y=y + height // 2)
+                root.update()
+
+            def wait_for(predicate):
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline and not predicate():
+                    root.update()
+                    time.sleep(0.01)
+                root.update()
+
             self.assertEqual(tree.set(dataset, "included"), "0/3")
-            window.buttons[0].invoke()
+            window.default_toggle.invoke()
             self.assertEqual(tree.set(dataset, "included"), "3/3", window.notice.cget("text"))
             choose(first)
-            window.buttons[1].invoke()
+            click_include(first)
             self.assertEqual(tree.set(first, "included"), "0/1")
             self.assertEqual(tree.set(second, "included"), "2/2")
             choose(good)
-            self.assertEqual(len(window.figure.axes), 4)
-            window.buttons[0].invoke()
+            self.assertEqual(len(window.figure.axes), 5)
+            click_include(good)
             self.assertEqual(tree.set(good, "included"), "Yes")
-            window.buttons[2].invoke()
+            click_include(good)
             self.assertEqual(tree.set(good, "included"), "No")
 
             choose(gone)
+            wait_for(lambda: bool(window.preview_error.cget("text")))
             self.assertIn("No such file", window.preview_error.cget("text"))
-            self.assertEqual(window.figure.axes, [])
+            self.assertEqual(len(window.figure.axes), 5)
             choose(corrupt)
+            wait_for(lambda: bool(window.preview_error.cget("text")))
             self.assertIn("rgb.npy", window.preview_error.cget("text"))
-            window.buttons[1].invoke()
+            click_include(corrupt)
             self.assertEqual(tree.set(corrupt, "included"), "No")
             self.assertTrue(window.preview_error.winfo_ismapped())
             choose(good)
             self.assertFalse(window.preview_error.winfo_ismapped())
-            self.assertEqual(len(window.figure.axes), 4)
+            self.assertEqual(len(window.figure.axes), 5)
 
             project.write_bytes(b"broken project")
-            window.buttons[0].invoke()
+            click_include(good)
             self.assertIn("Could not save project", window.notice.cget("text"))
             self.assertEqual(project.read_bytes(), b"broken project")
             self.assertEqual(tree.set(good, "included"), "No")

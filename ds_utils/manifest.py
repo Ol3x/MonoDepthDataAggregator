@@ -10,7 +10,7 @@ import stat
 from zipfile import BadZipFile, ZipFile
 
 from .browse import _read_identity, published_samples
-from .selection import is_selected, read_rules
+from .selection import is_selected, read_default_include, read_rules
 from .writer import _archive_name, _nonempty_text
 
 
@@ -41,7 +41,7 @@ def _fingerprint(path, dataset, release, source_id, hierarchy=None):
         return digest.hexdigest()
 
 
-def create_manifest(roots, rules):
+def create_manifest(roots, rules, default_include=False):
     """Snapshot the selected identities and archive bytes across the supplied datasets."""
     def fail(path, error):
         raise ValueError(f"cannot read catalog entry {path}: {error}") from error
@@ -49,7 +49,7 @@ def create_manifest(roots, rules):
     entries = []
     for dataset, root in sorted(roots.items()):
         for sample in published_samples(root, dataset, report_error=fail):
-            if is_selected(rules, dataset, sample.release, sample.hierarchy, sample.source_id):
+            if is_selected(rules, dataset, sample.release, sample.hierarchy, sample.source_id, default_include):
                 entries.append({
                     "dataset": dataset,
                     "release": sample.release,
@@ -117,6 +117,7 @@ def main():
             manifest = create_manifest(
                 {name: roots[name] for name in args.datasets},
                 read_rules(args.project, required=True),
+                read_default_include(args.project),
             )
             print(json.dumps(manifest, indent=2, sort_keys=True))
     except (BadZipFile, EOFError, ImportError, KeyError, OSError, ValueError, RuntimeError) as exc:

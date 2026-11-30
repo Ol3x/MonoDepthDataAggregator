@@ -3,7 +3,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from ds_utils.selection import Scope, is_selected, read_rules, update_rule
+from ds_utils.selection import (
+    Scope, is_selected, read_default_include, read_rules,
+    update_default_include, update_rule,
+)
 from ds_utils.storage import StoragePreflightError
 
 
@@ -68,3 +71,25 @@ class SelectionTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 update_rule(project, scope, True, protected_roots=(raw,))
             self.assertFalse(target.exists())
+
+    def test_default_policy_persists_and_rules_override_it(self):
+        with TemporaryDirectory() as directory:
+            project = Path(directory) / "project.json"
+            sample = Scope("dataset", "r1", source_id="sample")
+            self.assertFalse(read_default_include(project))
+            update_default_include(project, True, protected_roots=())
+            self.assertTrue(is_selected(read_rules(project), "dataset", "r1", (), "sample", True))
+            update_rule(project, sample, False, protected_roots=())
+            self.assertFalse(is_selected(read_rules(project), "dataset", "r1", (), "sample", read_default_include(project)))
+            update_default_include(project, False, protected_roots=())
+            self.assertFalse(read_default_include(project))
+            self.assertEqual(read_rules(project), {sample: False})
+
+    def test_version_one_project_keeps_exclude_default(self):
+        with TemporaryDirectory() as directory:
+            project = Path(directory) / "project.json"
+            project.write_text('{"version": 1, "rules": []}')
+            self.assertFalse(read_default_include(project))
+            update_default_include(project, True, protected_roots=())
+            self.assertTrue(read_default_include(project))
+            self.assertEqual(read_rules(project), {})

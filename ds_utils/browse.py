@@ -12,7 +12,7 @@ from zipfile import BadZipFile, ZipFile
 from zlib import error as ZlibError
 
 from .preview import _read_preview_arrays, show_sample
-from .selection import Scope, is_selected, read_rules, update_rule
+from .selection import Scope, is_selected, read_default_include, read_rules, update_rule
 from .storage import StoragePreflightError
 from .writer import _archive_metadata
 
@@ -121,6 +121,7 @@ def main():
             update_rule(args.project, scope, value, protected_roots=protected_roots)
             return
         rules = read_rules(args.project) if args.project is not None else None
+        default_include = read_default_include(args.project) if args.project is not None else False
         samples = [
             sample for sample in published_samples(root, args.dataset, report_error=report_error)
             if sample.hierarchy[:len(prefix)] == prefix
@@ -134,7 +135,7 @@ def main():
             from .curate import show_curation
 
             show_curation(
-                args.dataset, samples, args.project, rules, protected_roots,
+                args.dataset, samples, args.project, rules, default_include, protected_roots,
                 open_sample=lambda sample: read_published_preview(sample, args.dataset),
             )
             return
@@ -152,7 +153,8 @@ def main():
             status = ""
             if rules is not None:
                 selected = is_selected(
-                    rules, args.dataset, sample.release, sample.hierarchy, sample.source_id
+                    rules, args.dataset, sample.release, sample.hierarchy, sample.source_id,
+                    default_include,
                 )
                 status = "[x] " if selected else "[ ] "
             print(f"  {status}{sample.source_id}")

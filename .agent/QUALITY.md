@@ -1,5 +1,15 @@
 # Quality and verification ledger
 
+## Larger hierarchy controls and default inclusion policy — 2026-11-30
+
+Added coverage for project default persistence, explicit rule precedence,
+version 1 project compatibility and manifest inclusion from the fallback.
+The Tk desktop test exercises the default toggle, one-click inclusion rules,
+row override precedence and preview error recovery. All 77 tests passed with
+`MDDA_TEST_DESKTOP=1`, including the Tk interaction test. Appearance has not
+been reviewed in a human screenshot yet; the maintainer should confirm the
+new control size is comfortable.
+
 ## Responsive scene navigation — 2026-11-30
 
 All 75 tests passed, with the desktop-only Tk fixture skipped. Changed preview loading to background workers and progressive UI updates. Gallery screenshot and latency on a larger scene remain to be checked manually.

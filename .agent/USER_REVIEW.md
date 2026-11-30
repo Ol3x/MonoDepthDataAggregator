@@ -1,5 +1,21 @@
 # Human Evaluation and Feedback
 
+## Larger hierarchy rows and default inclusion policy — 2026-11-30
+
+Launch curation with your existing project or a new project:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project projects/hypersim-review.json
+```
+
+Hierarchy rows and Include checkboxes should now be noticeably larger. Each
+row has one Include checkbox; clicking it flips that row's effective state.
+Right-click its checkbox to clear the row rule. Use **Include uncurated
+samples by default** to switch the project fallback between include and
+exclude. Existing version 1 projects continue to default to exclude. Please
+record whether the rows and checkboxes are large enough for comfortable use,
+and whether checkbox state and clearing rules are easy to understand.
+
 ## Review separate sample views — 2026-11-30
 
 Select a scene, then select one of its samples. The right pane should show one row with RGB, depth, ray Z and histogram. Use Open 3D view to launch Polyscope. Clicking a gallery image should select the sample without opening Polyscope.
