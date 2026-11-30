@@ -1,5 +1,31 @@
 # Persistent development log
 
+## 2026-11-30 — Hypersim calibration and persistent environment
+
+- Created the persistent named environment from `environment.yml` after
+  the approved retry resolved channel access. Existing environments were
+  preserved. Sandboxed Micromamba runs use a writable process cache in /tmp.
+- Added opt-in author calibration and exercised two additional local
+  frames, including one with unrendered pixels and one with lens shift.
+  See QUALITY.md for numeric checks. Publication remains blocked on the
+  configured read-only volume. RDR2 is still absent.
+
+## 2026-11-30 — First real Hypersim frame
+
+- Started from clean `8794b97` on `autonomous-development`. Prioritized the
+  user's real-data milestone. Six raw roots were readable. RDR2 remained
+  absent at its configured path.
+- Converted `ai_001_001/cam_00/0` in memory, round-tripped the sample archive,
+  and inspected and rotated its real RGB-colored cloud. The independent
+  camera matrix check measured 1.12 mm maximum point discrepancy at the
+  published range. See QUALITY.md and the Hypersim dataset page.
+- Reviewed the risk of accepting a finite placeholder position at an
+  unrendered pixel. Added explicit rejection until authoritative ray
+  calibration is integrated. The 55-test suite passed.
+- The actual publication command was blocked by the read-only configured
+  std mount. Resume with the README command from a writable context.
+  The Git mount is read-only. Changes are ready for the controller checkpoint.
+
 ## Resume checkpoint
 - Removed the unused pinhole resize API and its five dedicated tests. The implementation remains in Git history. Reviewed the pending signed-ray validator and optional-intrinsics writer changes. The next gate is a bounded, read-only audit of Hypersim traceability and ray construction before any integration. The Git mount is read-only.
 - 2026-11-30 central-camera contract iteration started from clean HEAD `e9072fc` with 54 passing tests. If interrupted, inspect the unstaged edits and rerun `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` before resuming. The new round trips use temporary synthetic fixtures with automatic cleanup.

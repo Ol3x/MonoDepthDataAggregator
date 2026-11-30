@@ -4,9 +4,9 @@ This project is building an open-source workflow for standardizing, inspecting,
 curating and aggregating monocular depth datasets. The installable library
 validates and writes central-camera samples described by the
 [draft sample contract](docs/sample-contract-v1.md). It also includes a
-specialized scalar utility for rectified pinhole cameras. Dataset adapters, visualization,
-curation and aggregation are still under development. The existing formatter
-and viewer scripts are reference material with external dependencies.
+specialized scalar utility for rectified pinhole cameras. A single-frame
+Hypersim workflow is available below. Curation and aggregation are still under
+development. The older formatter and viewer scripts are reference material.
 
 ## Install and test
 
@@ -32,6 +32,42 @@ mamba run -n monodepth-data-aggregator python -I -c 'from ds_utils.geometry impo
 ```
 
 Expect `7.000 m` for this off-axis point with a known 6 m axial depth.
+
+## Convert and inspect one Hypersim frame
+
+From the source checkout, configure Hypersim's `raw`, `std` and `std_viz`
+paths in `config_local.py`. For an existing project environment, install the
+adapter and viewer dependencies with
+`mamba run -n monodepth-data-aggregator python -m pip install '.[hypersim,preview]'`.
+
+Read and check the frame without writing, then launch the viewer on a desktop
+with an interactive Matplotlib backend.
+
+```bash
+mamba run -n monodepth-data-aggregator python -m ds_utils.hypersim ai_001_001 cam_00 0 --check-only --preview
+```
+
+For a frame with unrendered pixels, manually save the authors'
+[camera parameter CSV](https://github.com/apple-aiml-research/ml-hypersim/blob/main/contrib/mikeroberts3000/metadata_camera_parameters.csv)
+locally and pass `--camera-parameters /path/to/metadata_camera_parameters.csv`.
+For example, `ai_001_003 cam_00 0` has 35,345 unrendered pixels. These pixels
+retain their calibrated directions and have missing range.
+
+For publication, confirm the configured `std` path already exists on the
+intended writable filesystem. Use `findmnt -n -T "$std" -o TARGET,SOURCE,FSROOT`
+with that path, and verify that the reported mount and source are the intended
+volume. Pass its confirmed values as shown below.
+
+```bash
+mamba run -n monodepth-data-aggregator python -m ds_utils.hypersim ai_001_001 cam_00 0 \
+    --expected-mount "$target" --expected-source "$source" --expected-mount-root "$fsroot" --preview
+```
+
+The command prints the archive path and previews its RGB, metric range and
+colored point cloud. The point cloud can be rotated with the mouse. The
+viewer renders in memory. Repeating publication with identical content
+returns the same archive. See the [Hypersim release notes and validation
+scope](docs/datasets/hypersim.md).
 
 ## Validate a sample
 

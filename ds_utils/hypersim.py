@@ -1,0 +1,230 @@
+"""Convert one explicitly selected Hypersim frame from a checkout."""
+
+import argparse
+import csv
+from pathlib import Path
+import re
+from zipfile import BadZipFile
+
+import numpy as np
+
+from .sample import validate_sample_arrays
+from .storage import StoragePreflightError
+from .writer import SampleWriteError, write_sample
+
+
+def _read(raw, relative, selection=slice(None)):
+    import h5py
+
+    path = (raw / relative).resolve(strict=True)
+    if not path.is_relative_to(raw):
+        raise ValueError(f"Input escapes the configured Hypersim raw root: {relative}")
+    with h5py.File(path, "r") as file:
+        dataset = file.get("dataset", getlink=True)
+        if not isinstance(dataset, h5py.HardLink):
+            raise ValueError(f"Expected a local HDF5 dataset in {relative}")
+        data = file["dataset"]
+        if data.is_virtual or data.external:
+            raise ValueError(f"Expected in-file HDF5 storage in {relative}")
+        return data[selection]
+
+
+def _calibration(path, scene, shape, scale):
+    with path.open(newline="", encoding="utf-8-sig") as stream:
+        rows = [row for row in csv.DictReader(stream) if row["scene_name"] == scene]
+    if len(rows) != 1:
+        raise ValueError(f"Expected exactly one calibration row for {scene}")
+    row = rows[0]
+    try:
+        dimensions = tuple(float(row[f"settings_output_img_{axis}"]) for axis in ("height", "width"))
+        calibration_scale = float(row["settings_units_info_meters_scale"])
+        matrix = np.array([
+            [float(row[f"M_cam_from_uv_{i}{j}"]) for j in range(3)] for i in range(3)
+        ])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"Incomplete or invalid camera parameters for {scene}") from exc
+    if dimensions != shape or not np.isclose(calibration_scale, scale, rtol=1e-6, atol=0):
+        raise ValueError("Calibration grid or scene scale disagrees with the frame")
+    if not np.isfinite(matrix).all() or np.linalg.matrix_rank(matrix) != 3:
+        raise ValueError("Calibration must contain a finite, full-rank M_cam_from_uv")
+    return matrix
+
+
+def _calibrated_rays(shape, matrix):
+    height, width = shape
+    u = 2 * (np.arange(width) + 0.5) / width - 1
+    v = 1 - 2 * (np.arange(height) + 0.5) / height
+    directions = u[None, :, None] * matrix[:, 0] + v[:, None, None] * matrix[:, 1] + matrix[:, 2]
+    directions *= (1, -1, -1)
+    return directions / np.linalg.norm(directions, axis=-1, keepdims=True)
+
+
+def _standardize(color, world, depth, entities, orientation, center, scale, matrix=None):
+    if depth.ndim != 2 or entities.shape != depth.shape or (
+        color.shape != (*depth.shape, 3) or world.shape != color.shape
+    ):
+        raise ValueError("Hypersim RGB, depth, position and entity grids must correspond")
+    if (
+        center.shape != (3,) or not np.isfinite(center).all()
+        or orientation.shape != (3, 3)
+        or not np.allclose(orientation.T @ orientation, np.eye(3), atol=1e-5)
+        or not np.isclose(np.linalg.det(orientation), 1, atol=1e-5)
+        or not np.isfinite(scale) or scale <= 0
+    ):
+        raise ValueError("Expected a finite camera center, proper rotation and positive scene scale")
+    if not np.isfinite(color).all() or np.any((entities < -1) | (entities == 0)):
+        raise ValueError("Unsupported HDR values or render entity IDs")
+
+    rendered = entities != -1
+    if matrix is None and not rendered.all():
+        raise ValueError("Unrendered pixels require calibrated rays (--camera-parameters)")
+
+    offsets = world[rendered].astype(np.float64) - center
+    camera = np.linalg.solve(orientation, offsets.T).T
+    camera *= (1, -1, -1)
+    lengths = np.linalg.norm(camera, axis=-1)
+    if not np.all(np.isfinite(lengths) & (lengths > 0)):
+        raise ValueError("World positions cannot establish a ray at every pixel in this frame")
+    rays = np.empty(world.shape, dtype=np.float32)
+    rays[rendered] = camera / lengths[:, None]
+    if matrix is not None:
+        calibrated = _calibrated_rays(depth.shape, matrix)
+        agreement = np.linalg.norm(rays[rendered] - calibrated[rendered], axis=-1)
+        if not rendered.any() or not np.all(agreement <= 0.002):
+            raise ValueError("Calibration could not be verified against rendered directions")
+        rays[~rendered] = calibrated[~rendered]
+
+    measured = depth[rendered]
+    if not np.all(np.isfinite(measured) & (measured > 0)):
+        raise ValueError("Rendered pixels must have positive finite published range")
+    expected = np.linalg.norm(offsets, axis=-1) * scale
+    if not np.allclose(measured, expected, rtol=0.002, atol=0.001):
+        raise ValueError("Published range disagrees with the world positions, camera center or scene scale")
+    range_m = depth.astype(np.float32)
+    range_m[~rendered] = np.nan
+
+    brightness = color.reshape(-1, 3).astype(np.float64) @ (0.3, 0.59, 0.11)
+    percentile = np.percentile(brightness, 90)
+    exposure = 0.8 ** 2.2 / percentile if percentile >= 1e-4 else 0.0
+    rgb = np.clip(np.maximum(color.astype(np.float32) * exposure, 0) ** (1 / 2.2), 0, 1)
+    arrays = dict(
+        rgb=rgb.astype(np.float32),
+        range_m=range_m,
+        rays=rays,
+        geometry_valid=rendered,
+    )
+    validate_sample_arrays(**arrays)
+    return arrays
+
+
+def load_frame(
+    raw: Path, scene: str, camera: str, frame: int, *, camera_parameters: Path | None = None
+) -> tuple[dict, dict]:
+    """Read one frame, returning v1 metadata and validated spatial arrays."""
+    if not re.fullmatch(r"ai_[0-9]{3}_[0-9]{3}", scene) or not re.fullmatch(
+        r"cam_[0-9]{2}", camera
+    ) or not 0 <= frame <= 9999:
+        raise ValueError("Expected scene ai_NNN_NNN, camera cam_NN and frame 0–9999")
+    raw = raw.resolve(strict=True)
+    base = Path("evermotion_dataset/scenes") / scene
+    detail = base / "_detail"
+    trajectory = detail / camera
+    images = base / "images"
+    stem = f"frame.{frame:04d}"
+    source = images / f"scene_{camera}_final_hdf5" / f"{stem}.color.hdf5"
+    geometry = images / f"scene_{camera}_geometry_hdf5"
+    indices = _read(raw, trajectory / "camera_keyframe_frame_indices.hdf5")
+    matches = np.flatnonzero(indices == frame)
+    if indices.ndim != 1 or matches.size != 1:
+        raise ValueError(f"Expected exactly one camera pose for {stem}")
+    index = int(matches[0])
+    scene_metadata = (raw / detail / "metadata_scene.csv").resolve(strict=True)
+    if not scene_metadata.is_relative_to(raw):
+        raise ValueError("Scene metadata escapes the configured Hypersim raw root")
+    with scene_metadata.open(newline="", encoding="utf-8-sig") as stream:
+        scales = [
+            float(row["parameter_value"]) for row in csv.DictReader(stream)
+            if row["parameter_name"] == "meters_per_asset_unit"
+        ]
+    if len(scales) != 1:
+        raise ValueError("Expected exactly one meters_per_asset_unit in the scene metadata")
+
+    depth = _read(raw, geometry / f"{stem}.depth_meters.hdf5")
+    matrix = None if camera_parameters is None else _calibration(
+        camera_parameters, scene, depth.shape, scales[0]
+    )
+    arrays = _standardize(
+        _read(raw, source),
+        _read(raw, geometry / f"{stem}.position.hdf5"),
+        depth,
+        _read(raw, geometry / f"{stem}.render_entity_id.hdf5"),
+        _read(raw, trajectory / "camera_keyframe_orientations.hdf5", index),
+        _read(raw, trajectory / "camera_keyframe_positions.hdf5", index),
+        scales[0],
+        matrix,
+    )
+    metadata = dict(
+        dataset="hypersim",
+        release="Hypersim public image release (ICCV 2021)",
+        source_id=source.as_posix(),
+        source_path=source.as_posix(),
+        hierarchy=[scene, camera],
+        adapter_version="1",
+        preprocessing={
+            "meters_per_asset_unit": scales[0],
+            "range": "published depth_meters",
+            "rays": "world positions and camera pose",
+            "color": "HDR tone mapped with Hypersim 90th-percentile operator",
+        },
+    )
+    if matrix is not None and not arrays["geometry_valid"].all():
+        metadata["adapter_version"] = "2"
+        metadata["preprocessing"]["unrendered_ray_matrix"] = matrix.tolist()
+    return metadata, arrays
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scene")
+    parser.add_argument("camera")
+    parser.add_argument("frame", type=int)
+    parser.add_argument("--expected-mount")
+    parser.add_argument("--expected-source")
+    parser.add_argument("--expected-mount-root", default="/")
+    parser.add_argument("--check-only", action="store_true", help="validate without writing")
+    parser.add_argument("--camera-parameters", type=Path, help="authors' metadata_camera_parameters.csv")
+    parser.add_argument("--preview", action="store_true", help="open the RGB, range and cloud viewer")
+    args = parser.parse_args()
+    if not args.check_only and not (args.expected_mount and args.expected_source):
+        parser.error("publishing requires --expected-mount and --expected-source")
+
+    from config import dataset_paths
+
+    try:
+        paths = dataset_paths["hypersim"]
+        metadata, arrays = load_frame(
+            paths["raw"], args.scene, args.camera, args.frame,
+            camera_parameters=args.camera_parameters,
+        )
+        valid = arrays["geometry_valid"]
+        print(f"{metadata['source_id']}: {valid.shape[1]} × {valid.shape[0]}, "
+              f"{np.count_nonzero(valid)}/{valid.size} valid pixels", flush=True)
+        if not args.check_only:
+            archive = write_sample(
+                paths["std"], raw_roots=[entry["raw"] for entry in dataset_paths.values()],
+                expected_mount=args.expected_mount, expected_source=args.expected_source,
+                expected_mount_root=args.expected_mount_root, metadata=metadata, **arrays,
+            )
+            print(archive, flush=True)
+        if args.preview:
+            from .preview import read_preview_arrays, show_sample
+
+            show_sample(**(arrays if args.check_only else read_preview_arrays(archive)))
+    except (
+        OSError, KeyError, ValueError, ImportError, BadZipFile, StoragePreflightError, SampleWriteError
+    ) as exc:
+        parser.exit(1, f"Hypersim: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,66 @@
+# Hypersim
+
+## Release and acquisition
+
+The adapter targets the public image release accompanying Roberts et al.,
+ICCV 2021. The authors license the dataset under CC BY-SA 3.0. The authors
+publish the image archives and split metadata. Acquire the required scene
+manually from the links in their release documentation, extract it under
+`evermotion_dataset/scenes` in the configured Hypersim raw root, and preserve
+the original directories. This workflow uses released per-pixel geometry and
+does not require the separately sold meshes. Acquisition date for the local
+copy is unknown. [Official release and license](https://github.com/apple-aiml-research/ml-hypersim#the-hypersim-dataset)
+
+The adapter reads `scene_cam_NN_final_hdf5/frame.IIII.color.hdf5`, the paired
+`position`, `depth_meters` and `render_entity_id` HDF5 files in the geometry
+directory, and the selected frame's pose and scale from `_detail`. It
+preserves the scene and camera names as the logical hierarchy and uses the
+raw-relative RGB file as its identity. The authors define train, validation
+and test by scene in `metadata_images_split_scene_v1.csv`. The local metadata
+lists `ai_001_001/cam_00/0` as train. Split assignments are not stored by v1 of
+this adapter. [Official layout and splits](https://github.com/apple-aiml-research/ml-hypersim#dataset-organization)
+
+## Camera, depth and color
+
+The authors store metric Euclidean range and world positions in asset units.
+Their camera axes are right, up and backward. The adapter solves for camera
+coordinates using the published camera-to-world orientation and center, flips
+Y and Z, and normalizes the result at every pixel. It keeps the published
+range and compares it with the independently stored world-position distance
+times `meters_per_asset_unit` within 0.2% plus 1 mm. The native grid is preserved
+without cropping, resizing or image flips. The adapter uses the authors'
+90th-percentile HDR tone mapping. [Source conventions](https://github.com/apple-aiml-research/ml-hypersim#coordinate-conventions) · [Tone mapping](https://github.com/apple-aiml-research/ml-hypersim/blob/main/code/python/tools/scene_generate_images_tonemap.py)
+
+The adapter reads a direction from each rendered world point. For frames
+with unrendered pixels (entity ID -1), supply the authors' per-scene camera
+parameter CSV with `--camera-parameters`. The adapter maps half-pixel centers
+in normalized image coordinates through the full `M_cam_from_uv` matrix
+and converts to framework axes. It checks grid size, scene scale and unit
+direction agreement with rendered positions (L2 difference at most 0.002).
+It then uses calibrated directions at unrendered pixels and records the
+matrix in preprocessing metadata. Geometry validity remains false there
+and range is NaN. Frames with no rendered geometry fail the direction
+agreement check. No sensor observation mask is assigned to synthetic surfaces.
+[Per-scene camera parameters](https://github.com/apple-aiml-research/ml-hypersim/tree/main/contrib/mikeroberts3000)
+
+## Local validation
+
+On 2026-11-30, `ai_001_001/cam_00/frame.0000` converted in memory at 1024 ×
+768 with all 786,432 pixels valid. Published metric range and the scaled norm
+of the world-position offset differed by at most 2.11 mm (0.076% maximum
+relative difference). A separate oracle generated unit rays at half-pixel
+centers from the authors' published matrix for this scene. The maximum
+difference between unit vectors was 0.000438. Multiplying both by the
+published range gave a maximum point difference of 1.12 mm. The scene matrix
+was used only for the independent comparison. [Author calibration table](https://github.com/apple-aiml-research/ml-hypersim/blob/main/contrib/mikeroberts3000/metadata_camera_parameters.csv) · [Author ray-casting notebook](https://github.com/apple-aiml-research/ml-hypersim/blob/main/contrib/mikeroberts3000/jupyter/01_casting_rays_that_match_hypersim_images.ipynb)
+
+The RGB, range and colored cloud were rendered and inspected in memory.
+The room surfaces and windows were recognizable in the corresponding views.
+Two further frame-zero checks used the authors' published calibration.
+`ai_001_003/cam_00` had 751,087 valid ranges and 35,345 calibrated
+directions with NaN range. The maximum rendered point discrepancy from
+independent matrix rays was 3.04 mm. `ai_007_005/cam_00` used a physical
+camera with nonzero lens shift. It had 786,432 valid points and a 6.89 mm
+maximum discrepancy. Both archives round-tripped in memory and both
+previews rendered with Agg. Publication to the configured standardized
+directory remains blocked by its read-only mount.

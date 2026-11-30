@@ -1,5 +1,23 @@
 # Quality and verification ledger
 
+## 2026-11-30 Hypersim calibration evidence
+
+- `micromamba create --yes --file environment.yml` succeeded on the approved
+  retry. The persistent environment uses Python 3.10, NumPy 2.2.6, h5py
+  3.16.0 and Matplotlib 3.10.9. `micromamba run -n monodepth-data-aggregator
+  python -m unittest discover -s tests -q` passed 55 baseline and 56 final
+  tests with a writable process cache.
+- The check-only command passed on frame 0 of `ai_001_003/cam_00` and
+  `ai_007_005/cam_00` with two rows transcribed from the authors' camera
+  table. An independent matrix computation found maximum rendered-ray L2
+  differences of 0.0004643 and 0.0004168. All 35,345 invalid ranges in the
+  first frame were NaN and their directions agreed within 1e-7. Supplying
+  calibration for the fully rendered frame preserved its arrays and metadata.
+  Both archives round-tripped in memory and both figures rendered with Agg.
+- The six accessible datasets have configured raw, std and std_viz roots
+  on read-only mounts. The Hypersim std directory was empty. No dataset
+  files were written and no interactive UI check ran this iteration.
+
 Record observed evidence here. The first executed baseline is dated below.
 
 ## Validation levels
@@ -13,6 +31,8 @@ Record observed evidence here. The first executed baseline is dated below.
 |---|---|---|---|---|---|
 | NYU Depth V2 (labeled) | [Release, toolbox projection audit and local field evidence](../docs/datasets/nyu-depth-v2.md) | Generic scalar geometry only | Headers, one RGB read and 108 paired raw and filled locations from three frames | Exact labeled depth frame, pixel origin, split, crop alignment and conversion pending | Adapter unverified |
 
+| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | Full RGB, range and geometry check on one frame | Publication blocked. Tilt-shift and unrendered pixels pending | Real-data checked, one frame |
+
 Add rows only for actual adapters or explicitly planned integrations. Link to detailed dataset documentation in `docs/datasets/` once created.
 
 ## Check matrix
@@ -21,9 +41,9 @@ Add rows only for actual adapters or explicitly planned integrations. Link to de
 | Install and imports | Clean environment command and result | Micromamba environments, source archive, wheel and installed geometry and sample imports verified. Legacy NYU formatter remains unsupported |
 | Geometry | Independent analytic fixtures, off-axis rays, crop/resize, reprojection | Scalar pinhole, crop and half-pixel resize calibration synthetic-tested. Array resampling and alignment pending |
 | Schema | Shape/dtype/range/units/mask validation and invalid-input tests | [v1 spatial array checks](../docs/sample-contract-v1.md#array-validation) synthetic-tested. Calibration correspondence, units and metadata need independent evidence |
-| Conversion | Determinism, duplicate handling, restart, errors and atomicity | Unknown |
+| Conversion | Determinism, duplicate handling, restart, errors and atomicity | Synthetic publication and retry checks passed. Real Hypersim archive round-tripped in memory |
 | Hierarchy | Stable source IDs and logical hierarchy preservation | Unknown |
-| Visualization | Actual executed UI/CLI workflows, alignment and screenshots where possible | Unknown |
+| Visualization | Actual executed UI/CLI workflows, alignment and screenshots where possible | Real Hypersim RGB, range and point cloud rendered. TkAgg mouse-drag rotation verified |
 | Curation | Selection persistence, override semantics and project isolation | Unknown |
 | Aggregation | Reproducible manifests, independent mixtures, missing-source detection | Unknown |
 | Security and privacy | Read-only inputs, safe paths and loading, no secret/data commits | Linux output preflight verifies an exact expected mount, resolved raw boundaries, permissions and free space. Synthetic bind fixtures and live read-only checks passed. Writer integration pending |
@@ -94,3 +114,19 @@ Add rows only for actual adapters or explicitly planned integrations. Link to de
 
 ## Review gates
 Before marking a task complete, ensure requirements are satisfied, relevant tests actually ran, regressions are addressed, scientific assumptions are documented, unrelated user changes are preserved and limitations are stated. Report skipped checks separately. A failed gate returns the task to PLAN.md unless explicitly blocked. Never conflate a passing synthetic test suite with real-data validation.
+
+
+## 2026-11-30 Hypersim real-frame evidence
+
+- The named Micromamba environment passed `python -m unittest discover -s tests -q`
+  before and after changes, with 51 and 55 tests respectively.
+- `python -m ds_utils.hypersim ai_001_001 cam_00 0 --check-only` converted
+  786,432 valid pixels. The 22,808,220-byte v1 ZIP round-tripped in memory with
+  exact array equality. A separate half-pixel ray oracle used the authors'
+  published scene matrix. See the dataset page for point and range differences.
+- Inspected Agg RGB, depth and cloud rendering. Launched a TkAgg window at
+  1300 × 500 and verified that synthetic mouse drag changed the cloud view.
+  Hierarchy, selection and project isolation are still pending.
+- Tried the real publication command using the confirmed mount identity.
+  Storage preflight reported a read-only output mount. No dataset output
+  was written. The Git metadata mount is also read-only.

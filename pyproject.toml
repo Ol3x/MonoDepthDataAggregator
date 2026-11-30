@@ -12,5 +12,9 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = ["numpy>=1.26"]
 
+[project.optional-dependencies]
+hypersim = ["h5py>=3.12"]
+preview = ["matplotlib>=3.8"]
+
 [tool.setuptools]
-py-modules = ["ds_utils.geometry", "ds_utils.sample", "ds_utils.storage", "ds_utils.writer"]
+py-modules = ["ds_utils.geometry", "ds_utils.sample", "ds_utils.storage", "ds_utils.writer", "ds_utils.hypersim", "ds_utils.preview"]

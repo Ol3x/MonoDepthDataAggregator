@@ -4,6 +4,43 @@ This file is maintained jointly by the development agent and the user.
 
 ## Latest development session
 
+### Hypersim frames with missing geometry — 2026-11-30
+
+The persistent `monodepth-data-aggregator` environment is installed. Save
+the [authors' camera parameter CSV](https://github.com/apple-aiml-research/ml-hypersim/blob/main/contrib/mikeroberts3000/metadata_camera_parameters.csv)
+locally and set `camera_csv` to its path. From the checkout run:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.hypersim ai_001_003 cam_00 0 \
+    --camera-parameters "$camera_csv" --check-only --preview
+```
+
+Expect 751,087 valid pixels out of 786,432. Unrendered pixels have calibrated
+directions and appear as missing range. In the sandbox, set
+`XDG_CACHE_HOME=/tmp/monodepth-process-cache` for Micromamba's run lock.
+Actual publication still requires a session with write access to the
+configured Hypersim std mount. The RDR2 acquisition and mount questions
+below remain open. Feedback can be recorded in the existing feedback section.
+
+### Hypersim single-frame workflow — 2026-11-30
+
+From the checkout, with the project environment and dependencies installed:
+
+```bash
+mamba run -n monodepth-data-aggregator python -m ds_utils.hypersim ai_001_001 cam_00 0 --check-only --preview
+```
+
+Expect a 1024 × 768 frame with 786,432 valid pixels and three views.
+Drag the point cloud to rotate it. The metric range map and RGB share image
+axes. Interactive preview needs a desktop Matplotlib backend. Use the
+[publication command in the README](../README.md#convert-and-inspect-one-hypersim-frame)
+from a session where the intended Hypersim `std` mount is writable. Both
+`std` and `std_viz` were present but read-only in this session. No dataset
+paths were changed. The viewer renders in memory. Missing directions at
+unrendered pixels are reported explicitly. Validation covered one frame.
+
+Feedback for this workflow may be recorded below under **User feedback**.
+
 ## Urgent development priority
 
 Development has become excessively focused on infrastructure and synthetic tests without producing usable standardized samples.
