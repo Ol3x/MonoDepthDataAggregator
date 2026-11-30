@@ -24,6 +24,20 @@ def _read_preview_arrays(archive):
     return arrays
 
 
+def depth_to_viz(depth, valid):
+    """Colorize one depth image with per-sample 1st/99th percentile scaling."""
+    from matplotlib import colormaps
+
+    depth = np.asarray(depth)
+    valid = np.asarray(valid, dtype=bool)
+    viz = np.zeros((*depth.shape, 3), dtype=np.uint8)
+    if valid.any():
+        minimum, maximum = np.percentile(depth[valid], (1, 99))
+        normalized = np.clip((depth - minimum) / max(maximum - minimum, 1e-8), 0, 1)
+        viz[valid] = (colormaps["Spectral"](normalized[valid])[..., :3] * 255).astype(np.uint8)
+    return viz
+
+
 def sample_figure(*, rgb, range_m, rays, geometry_valid):
     from matplotlib import pyplot as plt
 
@@ -49,10 +63,8 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
     )
     image.imshow(rgb, interpolation="nearest")
     image.set_title("RGB")
-    depth.set_facecolor("0.2")
-    heatmap = depth.imshow(np.ma.masked_where(~geometry_valid, range_m), interpolation="nearest")
-    depth.set_title("Euclidean range")
-    figure.colorbar(heatmap, ax=depth, label="m", shrink=0.65)
+    depth.imshow(depth_to_viz(range_m, geometry_valid), interpolation="nearest")
+    depth.set_title("Euclidean range (Spectral, 1–99%)")
 
     distances = range_m[geometry_valid]
     points = rays[geometry_valid] * distances[:, None]

@@ -7,7 +7,7 @@ from matplotlib.backend_bases import key_press_handler
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 
-from .preview import open_polyscope_sample
+from .preview import depth_to_viz, open_polyscope_sample
 from .selection import Scope, is_selected, read_rules, update_rule
 from .storage import StoragePreflightError
 
@@ -223,8 +223,6 @@ class _CurationWindow:
     def _draw_scene_gallery(self):
         from math import ceil
 
-        import numpy as np
-
         columns = 2
         rows = ceil(len(self.gallery_samples) / columns) if self.gallery_samples else 1
         grid = self.figure.add_gridspec(rows, columns)
@@ -242,7 +240,7 @@ class _CurationWindow:
             rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], fontsize=8)
             rgb_axis.set_axis_off()
             depth_axis.imshow(
-                np.ma.masked_where(~arrays["geometry_valid"], arrays["range_m"]),
+                depth_to_viz(arrays["range_m"], arrays["geometry_valid"]),
                 interpolation="nearest",
             )
             depth_axis.set_title("Range (m)", fontsize=8)
