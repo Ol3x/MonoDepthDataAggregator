@@ -1,5 +1,9 @@
 # Quality and verification ledger
 
+## Responsive scene navigation — 2026-11-30
+
+All 75 tests passed, with the desktop-only Tk fixture skipped. Changed preview loading to background workers and progressive UI updates. Gallery screenshot and latency on a larger scene remain to be checked manually.
+
 ## Polyscope desktop renderer — 2026-11-30
 
 The existing 75-test suite passed before switching rendering backends.

@@ -1,5 +1,7 @@
 """Desktop hierarchy and project selection alongside the sample preview."""
 
+from concurrent.futures import ThreadPoolExecutor
+from queue import Empty, Queue
 import tkinter as tk
 from tkinter import font, ttk
 
@@ -47,6 +49,7 @@ print(json.dumps(monitors))
 
 class _CurationWindow:
     def __init__(self, root, dataset, samples, project, rules, protected_roots, open_sample):
+        self.root = root
         self.project = project
         self.rules = rules
         self.protected_roots = protected_roots
@@ -55,6 +58,11 @@ class _CurationWindow:
         self.samples = {}
         self.preview_row = None
         self.probe_callbacks = ()
+        self.gallery_executor = ThreadPoolExecutor(max_workers=2)
+        self.gallery_results = Queue()
+        self.gallery_generation = 0
+        self.gallery_axes = {}
+        self.gallery_pending = set()
 
         root.title(f"Curate {dataset} — {project}")
         root.geometry(_single_monitor_geometry())
@@ -219,16 +227,10 @@ class _CurationWindow:
         if sample is not None:
             self.detail.configure(text=sample.source_id)
             try:
-                arrays = self.open_sample(sample)
-            except (OSError, RuntimeError, ValueError) as exc:
+                open_polyscope_sample(sample.path)
+            except (OSError, RuntimeError) as exc:
                 self.preview_error.configure(text=str(exc))
                 self.preview_error.pack(fill="x", after=self.detail)
-            else:
-                try:
-                    open_polyscope_sample(sample.path)
-                except (OSError, RuntimeError) as exc:
-                    self.preview_error.configure(text=str(exc))
-                    self.preview_error.pack(fill="x", after=self.detail)
             self.canvas.draw_idle()
             return
 
@@ -249,31 +251,72 @@ class _CurationWindow:
     def _draw_scene_gallery(self):
         from math import ceil
 
+        self.gallery_generation += 1
+        generation = self.gallery_generation
+        self.gallery_axes.clear()
+        self.gallery_pending.clear()
         columns = 2
         rows = ceil(len(self.gallery_samples) / columns) if self.gallery_samples else 1
         grid = self.figure.add_gridspec(rows, columns)
         for index, sample in enumerate(self.gallery_samples):
-            try:
-                arrays = self.open_sample(sample)
-            except ValueError:
-                continue
             cell = grid[index // columns, index % columns].subgridspec(1, 2)
-            rgb_axis = self.figure.add_subplot(cell[0, 0])
-            depth_axis = self.figure.add_subplot(cell[0, 1])
-            rgb_axis._mdda_sample = sample
-            depth_axis._mdda_sample = sample
-            for axis in (rgb_axis, depth_axis):
+            axes = (
+                self.figure.add_subplot(cell[0, 0]),
+                self.figure.add_subplot(cell[0, 1]),
+            )
+            for axis in axes:
+                axis._mdda_sample = sample
                 axis.set_facecolor("#24272e")
                 axis.title.set_color("#e1e4e8")
+                axis.set_axis_off()
+            axes[0].set_title("Loading preview…", color="#e1e4e8", fontsize=9)
+            axes[1].set_title("Range (m)", color="#e1e4e8", fontsize=9)
+            self.gallery_axes[sample] = axes
+            self.gallery_pending.add(sample)
+            self.gallery_executor.submit(self._load_gallery_sample, generation, index, sample)
+        if self.gallery_samples:
+            self.root = self.tree.winfo_toplevel()
+            self.root.after(30, self._show_gallery_results, generation)
+
+    def _load_gallery_sample(self, generation, index, sample):
+        try:
+            result = self.open_sample(sample)
+            error = None
+        except (OSError, RuntimeError, ValueError) as exc:
+            result = None
+            error = str(exc)
+        self.gallery_results.put((generation, index, sample, result, error))
+
+    def _show_gallery_results(self, generation):
+        if generation != self.gallery_generation:
+            return
+        changed = False
+        while True:
+            try:
+                result_generation, index, sample, arrays, error = self.gallery_results.get_nowait()
+            except Empty:
+                break
+            if result_generation != generation:
+                continue
+            axes = self.gallery_axes.get(sample)
+            self.gallery_pending.discard(sample)
+            if axes is None:
+                continue
+            rgb_axis, depth_axis = axes
+            if error:
+                rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)
+                continue
             rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
-            rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], fontsize=8)
-            rgb_axis.set_axis_off()
+            rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#e1e4e8", fontsize=9)
             depth_axis.imshow(
                 depth_to_viz(arrays["range_m"], arrays["geometry_valid"]),
                 interpolation="nearest",
             )
-            depth_axis.set_title("Range (m)", fontsize=8)
-            depth_axis.set_axis_off()
+            changed = True
+        if changed:
+            self.canvas.draw_idle()
+        if self.gallery_pending:
+            self.root.after(50, self._show_gallery_results, generation)
 
     def _open_gallery_sample(self, event):
         if event.button != 1 or event.inaxes is None:
@@ -306,8 +349,9 @@ def show_curation(dataset, samples, project, rules, protected_roots, *, open_sam
     except tk.TclError as exc:
         raise ValueError(f"Graphical curation needs a desktop display ({exc})") from exc
     try:
-        _CurationWindow(root, dataset, samples, project, rules, protected_roots, open_sample)
+        window = _CurationWindow(root, dataset, samples, project, rules, protected_roots, open_sample)
         root.protocol("WM_DELETE_WINDOW", root.quit)
         root.mainloop()
     finally:
+        window.gallery_executor.shutdown(wait=False, cancel_futures=True)
         root.destroy()

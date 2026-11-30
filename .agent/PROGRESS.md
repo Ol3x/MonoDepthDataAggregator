@@ -1,5 +1,9 @@
 # Persistent development log
 
+## Responsive scene navigation — 2026-11-30
+
+Scene and camera selections now create preview placeholders immediately, then load RGB and depth previews on two background workers and draw completed samples progressively. Selecting a sample launches Polyscope directly without redundantly reading all arrays in the curation process. Gallery updates are discarded when the user changes selection, and workers are cancelled on window close.
+
 ## Polyscope desktop renderer — 2026-11-30
 
 Replaced the Plotly browser viewer with a separate Polyscope process for

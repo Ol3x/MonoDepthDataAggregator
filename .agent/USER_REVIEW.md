@@ -1,5 +1,9 @@
 # Human Evaluation and Feedback
 
+## Check scene navigation responsiveness — 2026-11-30
+
+Select the Hypersim scene or camera row. The window should respond immediately while RGB and range thumbnails appear progressively. Select a frame to open Polyscope without waiting for a second array read in the curation window.
+
 ## Polyscope desktop renderer — 2026-11-30
 
 The sample 3D view now opens in Polyscope. Confirm the Tk curation window
