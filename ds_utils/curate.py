@@ -12,6 +12,39 @@ from .selection import Scope, is_selected, read_rules, update_rule
 from .storage import StoragePreflightError
 
 
+def _single_monitor_geometry():
+    """Return a Tk geometry string for the largest individual desktop monitor."""
+    import json
+    import subprocess
+
+    query = """import json
+import gi
+
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk
+
+display = Gdk.Display.get_default()
+monitors = []
+for index in range(display.get_n_monitors()):
+    monitor = display.get_monitor(index)
+    geometry = monitor.get_geometry()
+    monitors.append((geometry.x, geometry.y, geometry.width, geometry.height, monitor.get_scale_factor()))
+print(json.dumps(monitors))
+"""
+    try:
+        result = subprocess.run(
+            ["/usr/bin/python3", "-c", query],
+            check=True, capture_output=True, text=True,
+        )
+        monitors = json.loads(result.stdout)
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError):
+        return "1280x700"
+    if not monitors:
+        return "1280x700"
+    x, y, width, height, scale = max(monitors, key=lambda item: item[2] * item[3])
+    return f"{width * scale}x{height * scale}+{x * scale}+{y * scale}"
+
+
 class _CurationWindow:
     def __init__(self, root, dataset, samples, project, rules, protected_roots, open_sample):
         self.project = project
@@ -24,9 +57,8 @@ class _CurationWindow:
         self.probe_callbacks = ()
 
         root.title(f"Curate {dataset} — {project}")
-        root.geometry("1280x700")
+        root.geometry(_single_monitor_geometry())
         root.minsize(800, 460)
-        root.after_idle(lambda: root.state("zoomed"))
         for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
             ui_font = font.nametofont(name, root=root)
             # Size by rendered height because Xft can scale the same font
