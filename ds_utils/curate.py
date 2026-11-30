@@ -84,6 +84,8 @@ class _CurationWindow:
             bordercolor="#24272e", arrowcolor="#d4d8de",
         )
         style.map("TScrollbar", background=[("active", "#505865")])
+        style.configure("Horizontal.TScrollbar", background="#3a404a", troughcolor="#1d2026")
+        style.configure("Vertical.TScrollbar", background="#3a404a", troughcolor="#1d2026")
         style.map("Treeview", background=[("selected", "#405d78")], foreground=[("selected", "#ffffff")])
         panes = ttk.Panedwindow(root, orient="horizontal")
         panes.pack(fill="both", expand=True)
@@ -128,6 +130,12 @@ class _CurationWindow:
         self.canvas = FigureCanvasTkAgg(self.figure, master=viewer)
         self.canvas.get_tk_widget().configure(background="#24272e", highlightthickness=0)
         self.toolbar = NavigationToolbar2Tk(self.canvas, viewer, pack_toolbar=False)
+        self.toolbar.configure(background="#24272e")
+        for child in self.toolbar.winfo_children():
+            if isinstance(child, tk.Frame):
+                child.configure(background="#24272e")
+            elif isinstance(child, tk.Button):
+                child.configure(background="#383d47", activebackground="#505865")
         self.toolbar.pack(side="bottom", fill="x")
         self.canvas.mpl_connect("key_press_event", key_press_handler)
         self.canvas.mpl_connect("button_press_event", self._open_gallery_sample)
