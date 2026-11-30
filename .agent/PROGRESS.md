@@ -1,5 +1,9 @@
 # Persistent development log
 
+## iBims-1 and real mixed aggregation — 2026-11-30
+
+Published corridor_01 from iBims-1 core raw using one-based source calibration, matching both evaluation masks and scaling Z against released metric plane parameters. Replayed a four-frame iBims-1/Hypersim mixture.
+
 ## Project processing recipes — 2026-11-30
 
 Added a versioned processing recipe, decision audit CLI and iterator over included samples. It embeds the frozen selection and records the native-grid crop and minimum valid geometry fraction.

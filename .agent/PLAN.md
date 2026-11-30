@@ -1,5 +1,9 @@
 # Living development plan
 
+## iBims-1 and real mixed aggregation — 2026-11-30
+
+First real two-dataset mixture verified. Extend independent geometry checks to more iBims-1 samples and preserve separate annotation layers where the schema supports them.
+
 ## Project processing recipes — 2026-11-30
 
 Aggregation recipes now cover native-grid crops and a post-crop coverage threshold. Validate a real multi-dataset mixture when another adapter passes its geometry gate.

@@ -1,2 +1,2 @@
 include config.py config_local.example.py environment.yml
-include docs/sample-contract-v1.md docs/datasets/nyu-depth-v2.md docs/datasets/hypersim.md
+include docs/sample-contract-v1.md docs/datasets/*.md

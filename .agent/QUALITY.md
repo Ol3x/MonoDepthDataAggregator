@@ -1,5 +1,9 @@
 # Quality and verification ledger
 
+## iBims-1 and real mixed aggregation — 2026-11-30
+
+Five independent annotated planes across three real images gave median absolute residuals of 0.79–1.86 mm. Published corridor_01 twice through mount preflight and reused the identical archive. Frozen replay verified four archives from two datasets. The 512 × 384 crop gave iBims-1 coverage 0.999313 and Hypersim coverage 1.0. All 84 tests passed with desktop checks enabled.
+
 ## Project processing recipes — 2026-11-30
 
 The three real Hypersim crops each had shape 384 × 512 and coverage 1.0. Compared every cropped array with an independent source slice and reverified the original checksums. All 83 tests passed with desktop checks enabled. Synthetic data exercised rejection and the exact coverage boundary.

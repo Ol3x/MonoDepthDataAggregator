@@ -424,3 +424,5 @@ including optional provenance masks and calibrated rays. Output pixel (0, 0)
 corresponds to the crop's source origin. When present, the returned pinhole
 principal point is expressed on the cropped grid. The source archive and its
 dataset preprocessing record remain available through the embedded manifest.
+
+The [iBims-1 core raw adapter](docs/datasets/ibims-1.md) supports single-image conversion and has been checked against released floor and wall planes. Pass both `hypersim` and `iBims-1` to the manifest exporter to build a mixed selection.
