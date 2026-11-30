@@ -1,5 +1,9 @@
 # Persistent development log
 
+## Separate 2D sample inspection from 3D launch — 2026-11-30
+
+Selecting a sample now displays only its 2D row. A dedicated Open 3D view button launches Polyscope. Clicking a sample in the scene gallery selects it without launching 3D.
+
 ## Responsive scene navigation — 2026-11-30
 
 Scene and camera selections now create preview placeholders immediately, then load RGB and depth previews on two background workers and draw completed samples progressively. Selecting a sample launches Polyscope directly without redundantly reading all arrays in the curation process. Gallery updates are discarded when the user changes selection, and workers are cancelled on window close.

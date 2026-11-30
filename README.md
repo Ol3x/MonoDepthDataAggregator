@@ -316,13 +316,12 @@ included and total frame counts. Select a row and use **Include**,
 the inherited choice. Edits save immediately to the project file and
 are available to terminal listing and manifest export.
 
-Select a scene row to see RGB and Euclidean range previews for every
-published sample beneath it. Click a preview or its sample row to open the
-full-resolution 3D point cloud in Polyscope,
-preserves one point per pixel with valid geometry, and opens facing forward
-along the camera axis with +X right and +Y down. Drag to rotate and hover
-points to inspect their 3D coordinates. The sample arrays remain at native
-resolution.
+Select a scene row to see one row per sample with RGB, Euclidean depth, the
+unit-ray Z component and a valid-depth histogram. Select an individual sample
+to show its 2D views. Click **Open 3D view** to launch the full-resolution
+point cloud in Polyscope. It includes every pixel with valid geometry, opens
+facing forward along the camera axis, and uses +X right and +Y down. Drag to
+rotate and inspect the point cloud.
 
 The viewer opens one dataset and one project at a time. It scans metadata
 at startup and builds a tree of all published entries. Reopen it to pick

@@ -1,5 +1,9 @@
 # Human Evaluation and Feedback
 
+## Review separate sample views — 2026-11-30
+
+Select a scene, then select one of its samples. The right pane should show one row with RGB, depth, ray Z and histogram. Use Open 3D view to launch Polyscope. Clicking a gallery image should select the sample without opening Polyscope.
+
 ## Check scene navigation responsiveness — 2026-11-30
 
 Select the Hypersim scene or camera row. The window should respond immediately while RGB and range thumbnails appear progressively. Select a frame to open Polyscope without waiting for a second array read in the curation window.

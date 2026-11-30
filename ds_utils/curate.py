@@ -56,6 +56,7 @@ class _CurationWindow:
         self.open_sample = open_sample
         self.scopes = {}
         self.samples = {}
+        self.sample_rows = {}
         self.preview_row = None
         self.probe_callbacks = ()
         self.gallery_executor = ThreadPoolExecutor(max_workers=2)
@@ -143,8 +144,16 @@ class _CurationWindow:
         self.tree.bind("<Motion>", self._tree_hover)
         self.tree.bind("<Leave>", self._tree_leave)
 
-        self.detail = ttk.Label(viewer, justify="left")
-        self.detail.pack(fill="x")
+        header = ttk.Frame(viewer)
+        header.pack(fill="x")
+        self.detail = ttk.Label(header, justify="left")
+        self.detail.pack(side="left", fill="x", expand=True)
+        self.open_3d_button = ttk.Button(
+            header, text="Open 3D view", style="Include.TButton",
+            command=self._open_selected_3d,
+        )
+        self.open_3d_button.pack(side="right", padx=(12, 0))
+        self.open_3d_button.state(["disabled"])
         self.preview_error = ttk.Label(viewer, justify="left")
         self.notice = ttk.Label(viewer, justify="left")
         self.notice.pack(side="bottom", fill="x")
@@ -249,6 +258,7 @@ class _CurationWindow:
             row = self.tree.insert(parent, "end", text=label)
             self.scopes[row] = Scope(dataset, sample.release, source_id=sample.source_id)
             self.samples[row] = sample
+            self.sample_rows[sample] = row
         return dataset_row
 
     def _refresh_counts(self):
@@ -294,14 +304,13 @@ class _CurationWindow:
         self.toolbar.update()
         sample = self.samples.get(row)
         if sample is not None:
-            self.detail.configure(text=sample.source_id)
-            try:
-                open_polyscope_sample(sample.path)
-            except (OSError, RuntimeError) as exc:
-                self.preview_error.configure(text=str(exc))
-                self.preview_error.pack(fill="x", after=self.detail)
+            self.open_3d_button.state(["!disabled"])
+            self.gallery_samples = [sample]
+            self.detail.configure(text=f"{sample.source_id}\n2D sample views")
+            self._draw_scene_gallery()
             self.canvas.draw_idle()
             return
+        self.open_3d_button.state(["disabled"])
 
         scope = self.scopes.get(row)
         caption = " / ".join(
@@ -313,7 +322,7 @@ class _CurationWindow:
             if candidate.release == scope.release
             and candidate.hierarchy[:len(scope.hierarchy)] == scope.hierarchy
         ] if scope else []
-        self.detail.configure(text=f"{caption}\nScene samples · click a preview to open its 3D view.")
+        self.detail.configure(text=f"{caption}\nScene samples · select a row to inspect its 2D views.")
         self._draw_scene_gallery()
         self.canvas.draw_idle()
 
@@ -416,11 +425,23 @@ class _CurationWindow:
     def _open_gallery_sample(self, event):
         if event.button != 1 or event.inaxes is None:
             return
-        for axis in self.figure.axes:
-            if axis is event.inaxes and hasattr(axis, "_mdda_sample"):
-                arrays = self.open_sample(axis._mdda_sample)
-                open_polyscope_sample(axis._mdda_sample.path)
-                return
+        sample = getattr(event.inaxes, "_mdda_sample", None)
+        row = self.sample_rows.get(sample)
+        if row:
+            self.tree.selection_set(row)
+            self.tree.focus(row)
+            self.tree.see(row)
+
+    def _open_selected_3d(self):
+        row = self._current_row()
+        sample = self.samples.get(row)
+        if sample is None:
+            return
+        try:
+            open_polyscope_sample(sample.path)
+        except (OSError, RuntimeError) as exc:
+            self.preview_error.configure(text=str(exc))
+            self.preview_error.pack(fill="x", after=self.detail)
 
     def _edit(self, value):
         row = self._current_row()
