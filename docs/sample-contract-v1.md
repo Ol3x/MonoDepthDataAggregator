@@ -1,10 +1,11 @@
 # Canonical sample contract v1 draft
 
-This is an in-memory contract for aligned monocular RGB and metric depth. The
+This is a draft contract for aligned monocular RGB and metric depth. The
 scalar reference in `ds_utils.geometry` implements the rectified pinhole
 equations and calibration updates for crops and resizing. The validator in
-`ds_utils.sample` checks the spatial array fields. Serialization and adapter
-integration are pending. Existing standardized files have no v1 designation.
+`ds_utils.sample` checks the spatial array fields. The draft writer stores
+one validated sample at a time. Adapter integration remains pending. Existing
+legacy standardized files have no v1 designation.
 
 ## Sample fields
 
@@ -45,6 +46,56 @@ Successful validation covers shape, dtype, numerical bounds, unit ray norms and
 the relationships between depth and masks. Verifying RGB channel order, metric
 units, alignment, ray correspondence to intrinsics, and provenance metadata
 requires separate evidence.
+
+## Draft archive
+
+`ds_utils.writer.write_sample` takes the spatial arrays as keyword arguments
+plus a `metadata` dictionary. Supply these eight metadata fields.
+
+| Field | Value |
+|---|---|
+| `dataset`, `release`, `source_id` | Nonempty strings. The three values form the stable sample identity. The source ID identifies the record within the release. |
+| `source_path` | Normalized, relative POSIX file path below the configured raw root. It is stored as provenance. The writer never opens the source. |
+| `hierarchy` | Ordered list of original logical grouping names, from highest to lowest level. Use an empty list when the grouping is unknown or there are no intermediate levels. |
+| `adapter_version` | Nonempty string identifying the code that prepared the arrays. |
+| `intrinsics` | Object with finite numeric `fx`, `fy`, `cx` and `cy` on the standardized grid. Focal lengths are positive. |
+| `preprocessing` | Object with string keys and finite JSON values describing the effective parameters, including any seed. Use an empty object when there are no parameters. |
+
+The uncompressed ZIP contains `metadata.json`, with the above fields and
+`schema_version: 1`, and one `.npy` entry per supplied spatial field. The arrays
+use NPY v1.0, C order, little-endian float32 or boolean. Optional masks are
+omitted when unknown. Consumers can inspect archive entries with
+`zipfile.ZipFile` and load arrays with `numpy.load(..., allow_pickle=False)`.
+The filename is the SHA-256 hex digest of the compact, ASCII-escaped JSON list
+`[dataset, release, source_id]` followed by `.zip`. The filename uses only
+identity and the hierarchy is recorded in the archive.
+
+Pass an existing `std` directory and supply every configured raw root and the
+confirmed mount point, source and filesystem root. The writer runs the Linux
+storage preflight with a budget for the archive payload and 64 KiB of overhead.
+It holds the verified directory open and builds and syncs an anonymous file on
+that filesystem. The archive becomes visible through a single hard link. The
+writer syncs the directory before returning the published path.
+
+Repeating the same write compares the new archive bytes with the existing
+archive and reuses the existing file when they match. Files with changed
+content, corruption or incompatible directory entries raise
+`SampleConflictError` and are preserved for inspection. Array layout, byte order,
+and JSON key order are normalized. A retry needs enough space to build a
+candidate archive. A process exit before linking leaves no child file. After
+linking, a complete link may already be visible if the directory sync failed
+or was interrupted. Retry the same write to complete the sync.
+
+Use a stable, writer-managed output directory on a Linux filesystem with
+`O_TMPFILE`, hard links and directory sync. Keep mounts, configured raw roots
+and input arrays stable throughout the call. The writer checks that the
+destination still identifies the verified directory before and after
+publication. If an administrator moves the directory mid-write, inspect the
+original directory for a complete archive before retrying. Power-loss recovery,
+large-directory scaling, source fingerprints, additional annotations and
+cross-runtime byte stability remain to be verified. Numeric array checks and
+calibration field validation do not establish the sample's real-world metric
+scale or alignment.
 
 ## Camera coordinates and pixel centers
 

@@ -1,7 +1,7 @@
 """Read-only Linux storage checks for a configured output directory."""
 
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -58,8 +58,9 @@ def _read_mounts() -> dict[int, _Mount]:
 
 
 @contextmanager
-def _open_directory(path: Path) -> Iterator[int]:
-    fd = os.open(path, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW)
+def _open_directory(path: Path, *, readable: bool = False) -> Iterator[int]:
+    access = os.O_RDONLY if readable else os.O_PATH
+    fd = os.open(path, access | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         if os.readlink(f"/proc/self/fd/{fd}") != str(path):
             raise StoragePreflightError(
@@ -160,6 +161,29 @@ def preflight_output(
     and filesystem root for the destination. For a missing destination, check
     its nearest existing ancestor. The free-space check is a snapshot.
     """
+    with _verified_output(
+        destination,
+        raw_roots=raw_roots,
+        expected_mount=expected_mount,
+        expected_source=expected_source,
+        expected_mount_root=expected_mount_root,
+        minimum_free_bytes=minimum_free_bytes,
+    ) as (output, _):
+        return output
+
+
+@contextmanager
+def _verified_output(
+    destination: str | Path,
+    *,
+    raw_roots: Iterable[str | Path],
+    expected_mount: str | Path,
+    expected_source: str,
+    expected_mount_root: str | Path,
+    minimum_free_bytes: int,
+    for_write: bool = False,
+) -> Iterator[tuple[Path, int]]:
+    """Hold the verified directory open for the lifetime of an operation."""
     if sys.platform != "linux":
         raise StoragePreflightError("Output preflight requires Linux procfs mount information.")
     output_path = _absolute(destination, "destination")
@@ -173,8 +197,11 @@ def preflight_output(
         raise ValueError("minimum_free_bytes must be a positive integer")
 
     output, existing = _resolve_directory(output_path)
-    try:
-        with _open_directory(existing) as fd:
+    if for_write and output != existing:
+        raise StoragePreflightError(f"Output directory {output} must already exist")
+    with ExitStack() as directories:
+        try:
+            fd = directories.enter_context(_open_directory(existing, readable=for_write))
             mounts = _read_mounts()
             mount = _mount_for_fd(fd, mounts)
             if (mount.target, mount.source, mount.root) != expected_identity:
@@ -201,6 +228,6 @@ def preflight_output(
                     f"Mount at {mount.target} has {available} bytes available for {output}. "
                     f"At least {minimum_free_bytes} bytes are required."
                 )
-    except OSError as exc:
-        raise StoragePreflightError(f"Cannot verify storage for {output}: {exc}") from exc
-    return output
+        except OSError as exc:
+            raise StoragePreflightError(f"Cannot verify storage for {output}: {exc}") from exc
+        yield output, fd

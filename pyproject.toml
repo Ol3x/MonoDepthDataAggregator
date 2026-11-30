@@ -13,4 +13,4 @@ license-files = ["LICENSE"]
 dependencies = ["numpy>=1.26"]
 
 [tool.setuptools]
-py-modules = ["ds_utils.geometry", "ds_utils.sample", "ds_utils.storage"]
+py-modules = ["ds_utils.geometry", "ds_utils.sample", "ds_utils.storage", "ds_utils.writer"]

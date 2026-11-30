@@ -4,6 +4,29 @@ This file is maintained jointly by the development agent and the user.
 
 ## Latest development session
 
+### High-priority architectural correction — user feedback
+
+The current development is excessively centered on pinhole camera intrinsics, including in geometry utilities, tests and documentation. This contradicts the intended geometric generality of the project.
+
+The framework must adopt a general central camera representation based on arbitrary per-pixel unit ray directions originating from a common camera center.
+
+Prioritize the following:
+
+- Audit all existing code, tests, documentation and sample specifications for unnecessary pinhole assumptions.
+- Refactor general-purpose geometric operations around ray maps.
+- Clearly separate general central camera geometry from pinhole-specific utilities.
+- Develop comprehensive tests using non-pinhole central camera ray maps.
+- Investigate Hypersim's camera model using primary sources and available local dataset files.
+- Correct the development roadmap to reflect this architectural requirement.
+
+Do not proceed with additional dataset integrations until the core representation is demonstrably projection-model-independent within the class of central cameras.
+
+Existing pinhole utilities may be retained where scientifically correct and useful, but they must not dictate the framework's architecture.
+
+This correction takes priority over the existing development backlog.
+
+## Previous development session
+
 2026-11-30 — The Linux output preflight now checks that `std` or `std_viz`
 would land on the intended device, outside every configured raw tree, with
 write permission and enough available space. It leaves absent destinations

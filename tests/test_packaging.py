@@ -34,6 +34,7 @@ class PackagingTests(unittest.TestCase):
             "ds_utils/geometry.py",
             "ds_utils/sample.py",
             "ds_utils/storage.py",
+            "ds_utils/writer.py",
             "environment.yml",
             "pyproject.toml",
             "tests/test_config.py",
@@ -41,6 +42,7 @@ class PackagingTests(unittest.TestCase):
             "tests/test_packaging.py",
             "tests/test_sample.py",
             "tests/test_storage.py",
+            "tests/test_writer.py",
         )
         with TemporaryDirectory() as workdir:
             source = Path(workdir) / "source"
@@ -81,6 +83,7 @@ class PackagingTests(unittest.TestCase):
                     "ds_utils/geometry.py",
                     "ds_utils/sample.py",
                     "ds_utils/storage.py",
+                    "ds_utils/writer.py",
                 },
             )
             self.assertTrue(any(name.endswith("/licenses/LICENSE") for name in contents))

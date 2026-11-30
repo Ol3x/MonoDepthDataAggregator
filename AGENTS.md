@@ -197,3 +197,56 @@ Additional requirements:
 Maintain analytical regression tests that detect axis swaps, sign inversions, incorrect ray normalization and depth convention errors.
 
 This convention is a mandatory scientific requirement, not an implementation preference.
+
+## Fundamental camera model — mandatory architectural requirement
+
+The framework adopts a general central camera model. It must not assume a pinhole camera model.
+
+The fundamental geometric assumption is that all pixel rays originate from a common camera center at (0, 0, 0), with an independently defined unit ray direction for each pixel.
+
+The standardized representation consists of:
+
+- RGB image: (H, W, 3).
+- Euclidean depth map: (H, W).
+- Unit ray direction map: (H, W, 3).
+- Validity mask: (H, W).
+- Provenance and relevant metadata.
+
+Camera-space points are reconstructed as:
+
+    points = e_depth[..., None] * rays
+
+The coordinate convention is +X right, +Y down, +Z forward.
+
+### Geometric generality
+
+The framework is projection-model-independent within the class of central cameras. Non-central camera models, including orthographic cameras, are outside its current scope.
+
+No general-purpose component may assume:
+
+- Pinhole intrinsics or a conventional intrinsic calibration matrix.
+- A particular projection equation.
+- A particular distortion model.
+- Regular angular sampling.
+- A particular field of view.
+- Positive Z-components for all camera rays.
+
+Pinhole cameras are merely a specialization of the general central camera representation.
+
+Dataset adapters are responsible for constructing scientifically correct ray maps from the original dataset's camera model and calibration information.
+
+Hypersim is an important example that must be investigated without imposing conventional pinhole assumptions.
+
+### Implementation requirements
+
+Standardized storage, geometric operations, visualization, validation, curation and aggregation must operate on the general per-pixel ray representation independently of the original projection model.
+
+Cropping and resizing operations must preserve the geometric correspondence between RGB images, depth maps, validity masks and rays. Updating pinhole intrinsics is not a general solution.
+
+Pinhole-specific utilities may be implemented and retained when useful, but they must remain explicitly specialized utilities.
+
+General-purpose tests must include non-pinhole central camera ray maps. Passing exclusively pinhole-based tests is insufficient.
+
+Audit all existing code, tests, documentation and architectural decisions for violations of these requirements. Refactor affected components before proceeding with further dataset integration.
+
+These are mandatory scientific and architectural requirements, not implementation preferences.

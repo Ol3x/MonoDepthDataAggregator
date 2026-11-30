@@ -1,6 +1,7 @@
 # Persistent development log
 
 ## Resume checkpoint
+- 2026-11-30 writer iteration began from clean HEAD `2f28987`. If interrupted before the new evidence entry, inspect `git status --short` and the unstaged writer and storage changes, then rerun `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_writer.py -v` before proceeding. Writer verification uses temporary fixtures only. An unlinked temporary archive is reclaimed when the writer exits. A visible archive from an interrupted publication can be checked by repeating the same write.
 - Branch `autonomous-development`, starting HEAD `3b4fe0b`. The worktree was clean at the start. There were no new answers or defects in USER_REVIEW.md. The controller owns the Git checkpoint.
 - Resume at the [storage preflight](../README.md#check-an-output-volume-on-linux) and its [evidence](QUALITY.md#2026-11-30-output-storage-preflight-evidence). Next exercise a bounded synthetic writer with confined child writes and recovery tests. If interrupted, inspect the unstaged diff and rerun the focused storage and packaging tests. This iteration creates no dataset state to recover.
 

@@ -3,11 +3,10 @@
 This project is building an open-source workflow for standardizing, inspecting,
 curating and aggregating monocular depth datasets. The installable library
 includes scalar pinhole geometry, NumPy array validation for the
-[draft sample contract](docs/sample-contract-v1.md), and Linux output storage
-checks. Dataset conversion, visualization, curation and aggregation are still
-under development. The
-existing formatter and viewer scripts are reference material with external
-dependencies.
+[draft sample contract](docs/sample-contract-v1.md), and a Linux sample
+archive writer with output storage checks. Dataset adapters, visualization,
+curation and aggregation are still under development. The existing formatter
+and viewer scripts are reference material with external dependencies.
 
 ## Install and test
 
@@ -60,6 +59,64 @@ Replacing `np.nan` with `0` raises a `ValueError` for `range_m`. See the
 [array validation contract](docs/sample-contract-v1.md#array-validation)
 for supported fields and the scope of the checks.
 
+## Write and inspect a synthetic sample on Linux
+
+Run this from the checkout with the project environment ready. It uses
+`findmnt` to identify the mount of a new temporary directory and writes a
+fixture archive there. The temporary directory is cleaned up on exit.
+
+```bash
+mamba run -n monodepth-data-aggregator python - <<'PY'
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+import numpy as np
+
+from ds_utils.writer import write_sample
+
+with TemporaryDirectory() as work:
+    root = Path(work).resolve()
+    raw, std = root / "raw", root / "std"
+    raw.mkdir()
+    std.mkdir()
+    (raw / "fixture.txt").write_text("synthetic source\n", encoding="utf-8")
+    report = subprocess.check_output([
+        "findmnt", "--first-only", "--target", str(std), "--nofsroot",
+        "--json", "--output", "TARGET,SOURCE,FSROOT",
+    ])
+    volume = json.loads(report)["filesystems"][0]
+    options = dict(
+        destination=std, raw_roots=[raw],
+        expected_mount=volume["target"], expected_source=volume["source"],
+        expected_mount_root=volume["fsroot"],
+        metadata={
+            "dataset": "synthetic", "release": "example-1", "source_id": "fixture",
+            "source_path": "fixture.txt", "hierarchy": ["example"],
+            "adapter_version": "1", "preprocessing": {},
+            "intrinsics": {"fx": 2, "fy": 1, "cx": 0, "cy": 0},
+        },
+        rgb=np.array([[[1, 0, 0], [0, 0, 1]]], dtype=np.float32),
+        range_m=np.array([[5, np.nan]], dtype=np.float32),
+        rays=np.array([[[0, 0, 1], [1 / np.sqrt(5), 0, 2 / np.sqrt(5)]]], dtype=np.float32),
+        geometry_valid=np.array([[True, False]]),
+    )
+    path = write_sample(**options)
+    reused = write_sample(**options) == path and list(std.iterdir()) == [path]
+    print("Retry reused the archive:", reused)
+    with ZipFile(path) as archive:
+        print("Source:", json.loads(archive.read("metadata.json"))["source_path"])
+        with archive.open("range_m.npy") as member:
+            print("Range grid:", np.load(member, allow_pickle=False))
+PY
+```
+
+Expect `True`, `fixture.txt` and the range grid `[[ 5. nan]]`. The temporary
+volume must support Linux anonymous files (`O_TMPFILE`), hard links and
+directory sync. See the [archive format and retry behavior](docs/sample-contract-v1.md#draft-archive).
+
 ## Local dataset paths
 
 Storage configuration is used from the source checkout. Where needed, create a
@@ -110,5 +167,5 @@ paths for Linux bind mounts that report the same device.
 
 The result describes the current mount namespace and free space. Device names
 can change between boots. Confirm the source against the intended volume before
-using it. Future writers must handle mount or path changes, output child paths,
-quota and I/O failures during writes. The legacy scripts do not call this check.
+using it. The draft writer holds the verified directory open and reports I/O
+failures. Run the legacy scripts only as reference material.
