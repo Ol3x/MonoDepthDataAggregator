@@ -359,13 +359,13 @@ class _CurationWindow:
             for axis in axes:
                 axis._mdda_sample = sample
                 axis.set_facecolor("#202833")
-                axis.title.set_color("#e1e4e8")
+                axis.title.set_color("#ffffff")
                 axis.set_axis_off()
-            axes[0].set_title("Loading sample…", color="#dce6ee", fontsize=9)
-            axes[1].set_title("Z-depth", color="#dce6ee", fontsize=9)
-            axes[2].set_title("RGB + Z-depth overlay", color="#dce6ee", fontsize=9)
-            axes[3].set_title("Ray Z", color="#dce6ee", fontsize=9)
-            axes[4].set_title("Z-depth distribution", color="#dce6ee", fontsize=9)
+            axes[0].set_title("Loading sample…", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[1].set_title("Z-depth", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[2].set_title("RGB + Z-depth overlay", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[3].set_title("Ray Z", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[4].set_title("Z-depth distribution", color="#ffffff", fontsize=10, fontweight="semibold")
             axes[4].set_axis_on()
             axes[4].tick_params(colors="#aebdc9", labelsize=8)
             for spine in axes[4].spines.values():
@@ -408,7 +408,7 @@ class _CurationWindow:
                 rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)
                 continue
             rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
-            rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#dce6ee", fontsize=9)
+            rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#ffffff", fontsize=10, fontweight="semibold")
             z_depth = arrays["range_m"] * arrays["rays"][..., 2]
             valid = arrays["geometry_valid"]
             z_depth_viz = depth_to_viz(z_depth, valid)
@@ -416,7 +416,7 @@ class _CurationWindow:
             rgb_uint8 = np.rint(np.clip(arrays["rgb"], 0, 1) * 255).astype(np.uint8)
             overlay = ((rgb_uint8.astype(np.float32) + z_depth_viz) * 0.5).astype(np.uint8)
             interpolated_depth_axis.imshow(overlay, interpolation="nearest")
-            interpolated_depth_axis.set_title("RGB + Z-depth overlay", color="#dce6ee", fontsize=9)
+            interpolated_depth_axis.set_title("RGB + Z-depth overlay", color="#ffffff", fontsize=10, fontweight="semibold")
             ray_z = arrays["rays"][..., 2]
             ray_min, ray_max = np.percentile(ray_z, (1, 99))
             if ray_max - ray_min < 1e-6:
@@ -429,12 +429,12 @@ class _CurationWindow:
             )
             ray_z_axis.set_title(
                 f"Ray Z · {ray_min:.2f} to {ray_max:.2f}",
-                color="#dce6ee", fontsize=9,
+                color="#ffffff", fontsize=10, fontweight="semibold",
             )
             valid_depth = z_depth[valid]
             if valid_depth.size:
                 histogram_axis.hist(valid_depth, bins=48, color="#57c7b5", alpha=0.9)
-            histogram_axis.set_title("Z-depth distribution", color="#dce6ee", fontsize=9)
+            histogram_axis.set_title("Z-depth distribution", color="#ffffff", fontsize=10, fontweight="semibold")
             histogram_axis.set_xlabel("Meters", color="#aebdc9", fontsize=8)
             histogram_axis.set_ylabel("Pixels", color="#aebdc9", fontsize=8)
             histogram_axis.grid(axis="y", color="#35414d", alpha=0.7)
