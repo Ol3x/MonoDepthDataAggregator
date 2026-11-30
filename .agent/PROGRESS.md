@@ -1,10 +1,113 @@
 # Persistent development log
 
+## Source distribution verification — 2026-11-30
+
+Included the documented DIODE diagnostic in source distributions. The packaging regression now checks all dataset notes, public modules and test files, including the Polyscope viewer.
+
+## iBims-1 plane audit — 2026-11-30
+
+Added a read-only iBims-1 plane audit with JSON records and explicit annotation issue reporting. All 100 core images loaded and 244 released plane equations were evaluated.
+
+## iBims-1 and real mixed aggregation — 2026-11-30
+
+Published corridor_01 from iBims-1 core raw using one-based source calibration, matching both evaluation masks and scaling Z against released metric plane parameters. Replayed a four-frame iBims-1/Hypersim mixture.
+
+## Project processing recipes — 2026-11-30
+
+Added a versioned processing recipe, decision audit CLI and iterator over included samples. It embeds the frozen selection and records the native-grid crop and minimum valid geometry fraction.
+
+## Reading frozen mixtures — 2026-11-30
+
+The manifest iterator verifies archive bytes and validates arrays before yielding a sample with its provenance. It loads one archive per iteration and supports legacy and current manifests.
+
+## Reproducible selection replay — 2026-11-30
+
+Manifest v2 embeds the selection policy and can replay it after a project file changes. Browser startup and export read rules and the default from one project snapshot.
+
+## DIODE investigation — 2026-11-30
+
+Added a read-only DIODE overlap diagnostic and documented the real depth/mask evidence and calibration ambiguity.
+
+## Paged curation gallery — 2026-11-30
+
+Group previews now load three frames per page. Dataset-level previews span releases. Paging and hierarchy navigation cancel queued reads and discard stale results. The full tree remains available for selection and counts.
+
+## Larger hierarchy controls and project inclusion default — 2026-11-30
+
+Replaced the GUI's Include and Exclude columns with one effective Include
+checkbox per hierarchy row. Clicking writes the opposite of the effective
+state; right-click clears the explicit rule. Added a persisted project policy
+for uncurated samples, and wired it through listing and manifest generation.
+Raised hierarchy row height and text size for larger, easier-to-hit controls.
+Version 1 project files retain their exclude-by-default behavior.
+
+## Separate 2D sample inspection from 3D launch — 2026-11-30
+
+Selecting a sample now displays only its 2D row. A dedicated Open 3D view button launches Polyscope. Clicking a sample in the scene gallery selects it without launching 3D.
+
+## Responsive scene navigation — 2026-11-30
+
+Scene and camera selections now create preview placeholders immediately, then load RGB and depth previews on two background workers and draw completed samples progressively. Selecting a sample launches Polyscope directly without redundantly reading all arrays in the curation process. Gallery updates are discarded when the user changes selection, and workers are cancelled on window close.
+
+## Polyscope desktop renderer — 2026-11-30
+
+Replaced the Plotly browser viewer with a separate Polyscope process for
+samples. The Tk window now remains responsive while Polyscope manages its
+OpenGL context.
+
+## Scene previews and WebGL sample view — 2026-11-30
+
+The curation window now displays all descendant samples as paired RGB and
+range previews when a hierarchy row is selected. Selecting a sample opens a
+browser WebGL point cloud using Plotly Scatter3d. Plotly 7.2.0 was installed
+in the project environment.
+
+## Full-resolution point clouds — 2026-11-30
+
+Removed point-cloud subsampling in both previews in response to user
+feedback. The desktop Hypersim run loaded all 786,432 points for frame 1 and
+exercised rotation and pixel probing.
+
+## Camera-facing point cloud — 2026-11-30
+
+Both preview layouts now open the cloud looking along camera +Z, with +X
+right and +Y down. Rotation and linked pixel probing were verified on a
+published Hypersim frame.
+
+## Scalable desktop font installed — 2026-11-30
+
+- Installed Tk with Xft after access to the named environment was granted.
+  The viewer now sizes its fonts using measured line height. Verified on
+  the existing display and reran the desktop suite.
+
+## Desktop text sizing — 2026-11-30
+
+- Addressed the user's report of tiny curation text. The viewer requests a
+  minimum 13-point Tk font, sizes rows and the count column from font metrics,
+  and uses larger probe and cloud labels.
+- The installed Linux Tk build exposes only the fixed 10-point X11 font.
+  The solver resolved a one-package replacement with the Xft build. The
+  existing environment is outside the writable paths, so the README and
+  USER_REVIEW.md record the installation command. See QUALITY.md for validation.
+
+## Graphical curation recovered — 2026-11-30
+
+- Reviewed the existing `4f3c72a` checkpoint and resumed its Tk verification. No new user feedback was recorded. Read-only discovery found six configured raw roots, and RDR2 remains absent at its configured location.
+- Exercised selection, linked previews and verified manifest export on three published Hypersim frames. Adjusted the embedded cloud zoom after small-window screenshot review. Added desktop usage instructions. Normal and optimized suites both passed 73 tests with desktop checks enabled.
+- Next, measure catalog scan and tree population costs before choosing whether to add indexing or pagination. Keep the real conversion workflow bounded and retain the existing NYU geometry gate.
+
 ## Flat archive publication recovery — 2026-11-30
 
-- Started from clean `d9ec09c`. The existing frame 0 is the only published
-  Hypersim archive at the baseline. The request for frames 1 and 2 failed
-  at frame 1 with the nested mount error.
+- Resumed the interrupted `9ee8300` checkpoint with frame 0 as the only
+  published archive. No new user answers or reported defects were recorded.
+  The starting writer tests passed. Review reproduced an incorrect success
+  when the archive filename was replaced after sync. The writer now holds
+  the linked or matched inode open through the final filename check.
+- Published frames 1 and 2 on the configured Hypersim volume after checking
+  its mount identity, writability and space. The live retry reported the
+  same paths and preserved all three archives. The browser listed all three
+  frames, and the saved frame 1 passed TkAgg probe and rotation checks.
+  Normal and optimized Micromamba test runs each passed 70 tests. See QUALITY.md.
 - If interrupted, inspect the unstaged diff and rerun
   `XDG_CACHE_HOME=/tmp/monodepth-process-cache micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v`.
   To resume publication, confirm the same configured mount and rerun the
@@ -12,6 +115,8 @@
   identical archive already linked. Preserve older archives and investigate
   any conflict before proceeding. A partially written anonymous file is
   reclaimed when the process exits.
+- Next, connect graphical preview and project selection on the three-frame
+  catalog. The controller owns the Git checkpoint.
 
 ## Explicit Hypersim frame lists — 2026-11-30
 

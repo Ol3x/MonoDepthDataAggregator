@@ -1,0 +1,50 @@
+{
+  "version": 2,
+  "default_include": true,
+  "rules": [
+    [
+      "hypersim",
+      "Hypersim public image release (ICCV 2021)",
+      [
+        "ai_001_001"
+      ],
+      null,
+      true
+    ],
+    [
+      "hypersim",
+      "Hypersim public image release (ICCV 2021)",
+      [],
+      "evermotion_dataset/scenes/ai_001_001/images/scene_cam_00_final_hdf5/frame.0000.color.hdf5",
+      true
+    ],
+    [
+      "hypersim",
+      "Hypersim public image release (ICCV 2021)",
+      [],
+      "evermotion_dataset/scenes/ai_001_001/images/scene_cam_00_final_hdf5/frame.0001.color.hdf5",
+      true
+    ],
+    [
+      "hypersim",
+      "Hypersim public image release (ICCV 2021)",
+      [],
+      "evermotion_dataset/scenes/ai_001_001/images/scene_cam_00_final_hdf5/frame.0002.color.hdf5",
+      true
+    ],
+    [
+      "hypersim",
+      "Hypersim public image release (ICCV 2021)",
+      [],
+      null,
+      false
+    ],
+    [
+      "hypersim",
+      null,
+      [],
+      null,
+      false
+    ]
+  ]
+}

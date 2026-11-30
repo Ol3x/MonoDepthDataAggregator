@@ -76,7 +76,10 @@ confirmed mount point, source and filesystem root. The writer runs the Linux
 storage preflight with a budget for the archive payload and 64 KiB of overhead.
 It holds the verified directory open and builds and syncs an anonymous file on
 that filesystem. The archive becomes visible through a single hard link. The
-writer syncs the directory before returning the published path.
+writer syncs the directory and checks that the filename still refers to the
+linked or byte-matched file on the verified mount before returning its path.
+Nested mounts at the archive path are rejected. Mounts elsewhere in the
+output tree are outside the scope of this flat write.
 
 Repeating the same write compares the new archive bytes with the existing
 archive and reuses the existing file when they match. Files with changed
@@ -89,10 +92,9 @@ or was interrupted. Retry the same write to complete the sync.
 
 Use a stable, writer-managed output directory on a Linux filesystem with
 `O_TMPFILE`, hard links and directory sync. Keep mounts, configured raw roots
-and input arrays stable throughout the call. The writer checks that the
-destination still identifies the verified directory before and after
-publication. If an administrator moves the directory mid-write, inspect the
-original directory for a complete archive before retrying. Power-loss recovery,
+and input arrays stable throughout the call. The directory and archive checks
+are snapshots. If the directory or filename changes during publication,
+locate and inspect the original archive before retrying. Power-loss recovery,
 large-directory scaling, source fingerprints, additional annotations and
 cross-runtime byte stability remain to be verified. Numeric array checks and
 calibration field validation do not establish the sample's real-world metric

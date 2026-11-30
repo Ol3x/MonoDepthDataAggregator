@@ -1,0 +1,609 @@
+"""Desktop hierarchy and project selection alongside the sample preview."""
+
+from concurrent.futures import ThreadPoolExecutor
+from queue import Empty, Queue
+import tkinter as tk
+from tkinter import font, ttk
+
+from matplotlib.backend_bases import key_press_handler
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+from matplotlib.figure import Figure
+
+from .preview import depth_to_viz, open_polyscope_sample
+from .selection import (
+    Scope, is_selected, read_rules,
+    update_default_include, update_rule,
+)
+from .storage import StoragePreflightError
+
+
+def _scope_selected(rules, scope, default_include):
+    if scope.release is None:
+        return rules.get(Scope(scope.dataset), default_include)
+    return is_selected(
+        rules, scope.dataset, scope.release, scope.hierarchy, None, default_include
+    )
+
+
+def _single_monitor_geometry():
+    """Return a Tk geometry string for the largest individual desktop monitor."""
+    import json
+    import subprocess
+
+    query = """import json
+import gi
+
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk
+
+display = Gdk.Display.get_default()
+monitors = []
+for index in range(display.get_n_monitors()):
+    monitor = display.get_monitor(index)
+    geometry = monitor.get_geometry()
+    monitors.append((geometry.x, geometry.y, geometry.width, geometry.height, monitor.get_scale_factor()))
+print(json.dumps(monitors))
+"""
+    try:
+        result = subprocess.run(
+            ["/usr/bin/python3", "-c", query],
+            check=True, capture_output=True, text=True,
+        )
+        monitors = json.loads(result.stdout)
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError):
+        return "1280x700"
+    if not monitors:
+        return "1280x700"
+    x, y, width, height, scale = max(monitors, key=lambda item: item[2] * item[3])
+    return f"{width * scale}x{height * scale}+{x * scale}+{y * scale}"
+
+
+_GALLERY_PAGE_SIZE = 3
+
+
+class _CurationWindow:
+    def __init__(self, root, dataset, samples, project, rules, default_include, protected_roots, open_sample):
+        self.root = root
+        self.project = project
+        self.rules = rules
+        self.default_include = default_include
+        self.protected_roots = protected_roots
+        self.open_sample = open_sample
+        self.scopes = {}
+        self.samples = {}
+        self.sample_rows = {}
+        self.preview_row = None
+        self.probe_callbacks = ()
+        self.gallery_executor = ThreadPoolExecutor(max_workers=2)
+        self.gallery_futures = []
+        self.gallery_generation = 0
+        self.gallery_axes = {}
+        self.gallery_pending = set()
+
+        root.title(f"Curate {dataset} — {project}")
+        root.geometry(_single_monitor_geometry())
+        root.minsize(800, 460)
+        for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
+            ui_font = font.nametofont(name, root=root)
+            # Size by rendered height because Xft can scale the same font
+            # request differently from Tk's reported display scaling.
+            size = ui_font.cget("size")
+            line_height = ui_font.metrics("linespace")
+            ui_font.configure(size=round(size * 22 / line_height))
+        body_font = font.nametofont("TkDefaultFont", root=root)
+        tree_font = body_font.copy()
+        tree_font.configure(size=round(tree_font.cget("size") * 1.65))
+        heading_font = font.nametofont("TkHeadingFont", root=root).copy()
+        heading_font.configure(size=round(heading_font.cget("size") * 1.2))
+        style = ttk.Style(root)
+        style.theme_use("clam")
+        style.configure(".", background="#171b22", foreground="#e8edf3")
+        style.configure("TFrame", background="#171b22")
+        style.configure("TLabel", background="#171b22", foreground="#e8edf3")
+        style.configure(
+            "TCheckbutton", background="#171b22", foreground="#f1f5f8",
+            font=tree_font, padding=5, indicatorsize=max(32, tree_font.metrics("linespace")),
+            indicatormargin=(2, 0, 10, 0),
+        )
+        style.map("TCheckbutton", background=[("active", "#171b22")], foreground=[("active", "#ffffff")])
+        style.configure(
+            "TButton", background="#283440", foreground="#f3f7fa",
+            padding=(18, 13), font=font.nametofont("TkDefaultFont", root=root),
+        )
+        style.map("TButton", background=[("active", "#385160")], foreground=[("disabled", "#77818c")])
+        style.configure("Include.TButton", background="#176a64", foreground="#f2fffd", padding=(18, 13))
+        style.map("Include.TButton", background=[("active", "#21877d")])
+        style.configure(
+            "Treeview", background="#1b222b", fieldbackground="#1b222b",
+            foreground="#f1f5f8", rowheight=tree_font.metrics("linespace") + 20,
+            font=tree_font, indicatorsize=24, indicatormargins=(8, 6),
+            borderwidth=0, relief="flat", lightcolor="#1b222b",
+            darkcolor="#1b222b", focuscolor="#1b222b",
+        )
+        style.configure(
+            "Treeview.Heading", background="#293541", foreground="#f0f5f8",
+            padding=(10, 11), borderwidth=0, relief="flat",
+            font=heading_font,
+        )
+        style.configure(
+            "TScrollbar", background="#34414d", troughcolor="#1d242d",
+            bordercolor="#171b22", arrowcolor="#aebdc9",
+        )
+        style.map("TScrollbar", background=[("active", "#4c6474")])
+        style.configure("Horizontal.TScrollbar", background="#34414d", troughcolor="#1d242d")
+        style.configure("Vertical.TScrollbar", background="#34414d", troughcolor="#1d242d")
+        style.map("Treeview", background=[("selected", "#176a64")], foreground=[("selected", "#ffffff")])
+        style.configure("Treeview", indicatorsize=34)
+        panes = ttk.Panedwindow(root, orient="horizontal")
+        self.panes = panes
+        panes.pack(fill="both", expand=True)
+        sidebar = ttk.Frame(panes, padding=8)
+        viewer = ttk.Frame(panes, padding=8)
+        panes.add(sidebar, weight=0)
+        panes.add(viewer, weight=1)
+
+        self.default_var = tk.BooleanVar(value=default_include)
+        self.default_toggle = ttk.Checkbutton(
+            sidebar, text="Include uncurated samples by default",
+            variable=self.default_var, command=self._toggle_default_include,
+        )
+        self.default_toggle.pack(fill="x", padx=8, pady=(4, 12), anchor="w")
+        listing = ttk.Frame(sidebar)
+        listing.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(listing, columns=("include_rule", "included"), selectmode="browse")
+        self.tree.heading("#0", text="Source hierarchy")
+        self.tree.heading("include_rule", text="Include")
+        self.tree.heading("included", text="Included")
+        self.tree.column("#0", width=300, minwidth=170)
+        rule_width = max(58, heading_font.measure("Include") + 16)
+        count_width = heading_font.measure("Included") + 30
+        self.tree.column("include_rule", width=rule_width, minwidth=rule_width, stretch=False, anchor="center")
+        self.tree.column("included", width=count_width, stretch=False, anchor="center")
+        scrollbar = ttk.Scrollbar(listing, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.tag_configure("pointer-hover", background="#293944")
+        self.hover_row = None
+        self.hover_after_id = None
+        self.hover_popup = None
+        self.tree.bind("<Button-1>", self._toggle_tree_rule, add="+")
+        self.tree.bind("<Button-3>", self._clear_tree_rule, add="+")
+        self.tree.bind("<Motion>", self._tree_hover)
+        self.tree.bind("<Leave>", self._tree_leave)
+
+        header = ttk.Frame(viewer)
+        header.pack(fill="x")
+        self.detail = ttk.Label(header, justify="left")
+        self.detail.pack(side="left", fill="x", expand=True)
+        self.open_3d_button = ttk.Button(
+            header, text="Open 3D view", style="Include.TButton",
+            command=self._open_selected_3d,
+        )
+        self.open_3d_button.pack(side="right", padx=(12, 0))
+        self.open_3d_button.state(["disabled"])
+        self.page_controls = ttk.Frame(header)
+        self.previous_page = ttk.Button(self.page_controls, text="Previous", command=lambda: self._change_page(-1))
+        self.page_label = ttk.Label(self.page_controls)
+        self.next_page = ttk.Button(self.page_controls, text="Next", command=lambda: self._change_page(1))
+        for widget in (self.previous_page, self.page_label, self.next_page):
+            widget.pack(side="left", padx=3)
+        self.preview_error = ttk.Label(viewer, justify="left")
+        self.notice = ttk.Label(viewer, justify="left")
+        self.notice.pack(side="bottom", fill="x")
+        viewer.bind("<Configure>", self._wrap_labels)
+        self.figure = Figure(layout="constrained", facecolor="#171b22")
+        self.canvas = FigureCanvasTkAgg(self.figure, master=viewer)
+        self.canvas.get_tk_widget().configure(background="#171b22", highlightthickness=0)
+        self.toolbar = NavigationToolbar2Tk(self.canvas, viewer, pack_toolbar=False)
+        self.toolbar.configure(background="#171b22")
+        for child in self.toolbar.winfo_children():
+            if isinstance(child, tk.Frame):
+                child.configure(background="#171b22")
+            elif isinstance(child, tk.Button):
+                child.configure(background="#283440", activebackground="#385160", foreground="#e8edf3")
+        self.toolbar.pack(side="bottom", fill="x")
+        self.canvas.mpl_connect("key_press_event", key_press_handler)
+        self.canvas.mpl_connect("button_press_event", self._open_gallery_sample)
+        self.gallery_samples = []
+        self.canvas.get_tk_widget().pack(fill="both", expand=True)
+
+        dataset_row = self._populate(dataset, samples)
+        self._refresh_counts()
+        self.tree.bind("<<TreeviewSelect>>", self._render_selection)
+        self.tree.selection_set(dataset_row)
+        self.tree.focus(dataset_row)
+        self.tree.focus_set()
+        root.bind("<Map>", self._set_initial_sash, add="+")
+        root.after(300, self._set_initial_sash)
+
+    def _set_initial_sash(self, _event=None):
+        width = self.root.winfo_width()
+        if width > 1000:
+            self.panes.sashpos(0, int(width * 0.30))
+
+    def _tree_hover(self, event):
+        row = self.tree.identify_row(event.y)
+        if row == self.hover_row:
+            return
+        self._clear_tree_hover()
+        self.hover_row = row or None
+        if not row:
+            self.tree.configure(cursor="")
+            return
+        self.tree.configure(cursor="hand2" if row in self.samples else "")
+        tags = list(self.tree.item(row, "tags"))
+        self.tree.item(row, tags=(*tags, "pointer-hover"))
+        self.hover_after_id = self.root.after(450, self._show_tree_tooltip, row, event.x_root, event.y_root)
+
+    def _tree_leave(self, _event):
+        self._clear_tree_hover()
+        self.hover_row = None
+        self.tree.configure(cursor="")
+
+    def _clear_tree_hover(self):
+        if self.hover_after_id is not None:
+            self.root.after_cancel(self.hover_after_id)
+            self.hover_after_id = None
+        if self.hover_popup is not None:
+            self.hover_popup.destroy()
+            self.hover_popup = None
+        if self.hover_row and self.tree.exists(self.hover_row):
+            tags = tuple(tag for tag in self.tree.item(self.hover_row, "tags") if tag != "pointer-hover")
+            self.tree.item(self.hover_row, tags=tags)
+
+    def _show_tree_tooltip(self, row, x, y):
+        self.hover_after_id = None
+        if row != self.hover_row or not self.tree.exists(row):
+            return
+        sample = self.samples.get(row)
+        scope = self.scopes.get(row)
+        if sample:
+            text = sample.source_id
+        elif scope:
+            text = " / ".join(part for part in (scope.dataset, scope.release, *scope.hierarchy) if part)
+        else:
+            return
+        popup = tk.Toplevel(self.root)
+        popup.wm_overrideredirect(True)
+        popup.configure(background="#303b46")
+        label = tk.Label(
+            popup, text=text, justify="left", wraplength=700,
+            background="#303b46", foreground="#edf3f7",
+            padx=10, pady=7, font=font.nametofont("TkTextFont", root=self.root),
+        )
+        label.pack()
+        popup.geometry(f"+{x + 14}+{y + 18}")
+        self.hover_popup = popup
+
+    def _wrap_labels(self, event):
+        for label in (self.detail, self.preview_error, self.notice):
+            label.configure(wraplength=max(1, event.width - 16))
+
+    def _populate(self, dataset, samples):
+        dataset_scope = Scope(dataset)
+        dataset_row = self.tree.insert("", "end", text=dataset, open=True)
+        self.scopes[dataset_row] = dataset_scope
+        groups = {}
+        for sample in samples:
+            parent = dataset_row
+            for length in range(len(sample.hierarchy) + 1):
+                prefix = sample.hierarchy[:length]
+                scope = Scope(dataset, sample.release, prefix)
+                if scope not in groups:
+                    label = prefix[-1] if prefix else sample.release
+                    groups[scope] = self.tree.insert(parent, "end", text=label)
+                    self.scopes[groups[scope]] = scope
+                parent = groups[scope]
+            label = sample.source_id.rstrip("/").rsplit("/", 1)[-1] or sample.source_id
+            row = self.tree.insert(parent, "end", text=label)
+            self.scopes[row] = Scope(dataset, sample.release, source_id=sample.source_id)
+            self.samples[row] = sample
+            self.sample_rows[sample] = row
+        return dataset_row
+
+    def _refresh_counts(self):
+        counts = {row: [0, 0] for row in self.scopes}
+        for row, sample in self.samples.items():
+            scope = self.scopes[row]
+            selected = is_selected(
+                self.rules, scope.dataset, sample.release, sample.hierarchy, sample.source_id,
+                self.default_include,
+            )
+            self.tree.set(row, "included", "Yes" if selected else "No")
+            self.tree.set(row, "include_rule", "☑" if selected else "☐")
+            parent = self.tree.parent(row)
+            while parent:
+                counts[parent][0] += selected
+                counts[parent][1] += 1
+                parent = self.tree.parent(parent)
+        for row, scope in self.scopes.items():
+            selected = is_selected(
+                self.rules, scope.dataset, scope.release, scope.hierarchy,
+                self.samples[row].source_id, self.default_include,
+            ) if row in self.samples else _scope_selected(
+                self.rules, scope, self.default_include
+            )
+            self.tree.set(row, "include_rule", "☑" if selected else "☐")
+        for row, (included, total) in counts.items():
+            if total:
+                self.tree.set(row, "included", f"{included}/{total}")
+
+    def _current_row(self):
+        selected = self.tree.selection()
+        return selected[0] if selected else None
+
+    def _render_selection(self, _event):
+        row = self._current_row()
+        if row == self.preview_row:
+            return
+        self.preview_row = row
+        self.notice.configure(text="")
+        self.preview_error.pack_forget()
+        for callback in self.probe_callbacks:
+            self.canvas.mpl_disconnect(callback)
+        self.probe_callbacks = ()
+        self.page_start = 0
+        sample = self.samples.get(row)
+        if sample is not None:
+            self.open_3d_button.state(["disabled"])
+            self.gallery_single_sample = True
+            self.gallery_samples = [sample]
+            self.detail.configure(text=f"{sample.source_id}\n2D sample views")
+            self._draw_scene_gallery()
+            self.canvas.draw_idle()
+            return
+        self.open_3d_button.state(["disabled"])
+        self.gallery_single_sample = False
+
+        scope = self.scopes.get(row)
+        caption = " / ".join(
+            part for part in ((scope.dataset, scope.release, *scope.hierarchy) if scope else ())
+            if part is not None
+        )
+        self.gallery_samples = [
+            candidate for candidate in self.samples.values()
+            if (scope.release is None or candidate.release == scope.release)
+            and candidate.hierarchy[:len(scope.hierarchy)] == scope.hierarchy
+        ] if scope else []
+        self.detail.configure(text=f"{caption}\nScene samples · select a row to inspect its 2D views.")
+        self._draw_scene_gallery()
+        self.canvas.draw_idle()
+
+    def _change_page(self, direction):
+        start = self.page_start + direction * _GALLERY_PAGE_SIZE
+        if 0 <= start < len(self.gallery_samples):
+            self.page_start = start
+            self._draw_scene_gallery()
+            self.canvas.draw_idle()
+
+    def _draw_scene_gallery(self):
+        self.figure.clear()
+        self.toolbar.update()
+        self.preview_error.pack_forget()
+        self.preview_error.configure(text="")
+        for future in self.gallery_futures:
+            future.cancel()
+        self.gallery_futures.clear()
+        # Running reads finish into their original queue when the user navigates.
+        self.gallery_results = Queue()
+        total = len(self.gallery_samples)
+        visible = self.gallery_samples[self.page_start:self.page_start + _GALLERY_PAGE_SIZE]
+        if total > _GALLERY_PAGE_SIZE:
+            self.page_controls.pack(side="right")
+            end = self.page_start + len(visible)
+            self.page_label.configure(text=f"{self.page_start + 1}–{end} of {total}")
+            self.previous_page.state(["disabled" if self.page_start == 0 else "!disabled"])
+            self.next_page.state(["disabled" if end == total else "!disabled"])
+        else:
+            self.page_controls.pack_forget()
+
+        self.gallery_generation += 1
+        generation = self.gallery_generation
+        self.gallery_axes.clear()
+        self.gallery_pending.clear()
+        rows = max(1, len(visible))
+        if self.gallery_single_sample:
+            grid = self.figure.add_gridspec(
+                3, 2, height_ratios=(1.0, 1.0, 0.8), hspace=0.12, wspace=0.16,
+            )
+            positions = ((0, 0), (0, 1), (1, 0), (1, 1))
+            axes = (
+                *(self.figure.add_subplot(grid[row, column]) for row, column in positions),
+                self.figure.add_subplot(grid[2, :]),
+            )
+            gallery_layout = [(self.gallery_samples[0], axes)] if self.gallery_samples else []
+        else:
+            grid = self.figure.add_gridspec(
+                rows, 5, height_ratios=[1] * rows,
+                width_ratios=(1.1, 1.1, 1.1, 1.1, 1.0), hspace=0.18, wspace=0.16,
+            )
+            gallery_layout = [
+                (sample, tuple(self.figure.add_subplot(grid[index, column]) for column in range(5)))
+                for index, sample in enumerate(visible)
+            ]
+        for index, (sample, axes) in enumerate(gallery_layout):
+            for axis in axes:
+                axis._mdda_sample = sample
+                axis.set_facecolor("#202833")
+                axis.title.set_color("#ffffff")
+                axis.set_axis_off()
+            axes[0].set_title("Loading sample…", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[1].set_title("Z-depth", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[2].set_title("RGB + Z-depth overlay", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[3].set_title("Ray Z", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[4].set_title("Z-depth distribution", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[4].set_axis_on()
+            axes[4].tick_params(colors="#aebdc9", labelsize=8)
+            for spine in axes[4].spines.values():
+                spine.set_color("#465360")
+            self.gallery_axes[sample] = axes
+            self.gallery_pending.add(sample)
+            self.gallery_futures.append(self.gallery_executor.submit(
+                self._load_gallery_sample, self.gallery_results, generation, index, sample
+            ))
+        if self.gallery_samples:
+            self.root = self.tree.winfo_toplevel()
+            self.root.after(30, self._show_gallery_results, generation)
+
+    def _load_gallery_sample(self, results, generation, index, sample):
+        try:
+            result = self.open_sample(sample)
+            error = None
+        except (OSError, RuntimeError, ValueError) as exc:
+            result = None
+            error = str(exc)
+        results.put((generation, index, sample, result, error))
+
+    def _show_gallery_results(self, generation):
+        import numpy as np
+
+        if generation != self.gallery_generation:
+            return
+        changed = False
+        while True:
+            try:
+                result_generation, index, sample, arrays, error = self.gallery_results.get_nowait()
+            except Empty:
+                break
+            if result_generation != generation:
+                continue
+            axes = self.gallery_axes.get(sample)
+            self.gallery_pending.discard(sample)
+            if axes is None:
+                continue
+            rgb_axis, depth_axis, interpolated_depth_axis, ray_z_axis, histogram_axis = axes
+            if error:
+                rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)
+                self.preview_error.configure(text=f"Cannot preview {sample.source_id}: {error}")
+                self.preview_error.pack(fill="x", after=self.detail.master)
+                changed = True
+                continue
+            rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
+            rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#ffffff", fontsize=10, fontweight="semibold")
+            z_depth = arrays["range_m"] * arrays["rays"][..., 2]
+            valid = arrays["geometry_valid"]
+            if self.gallery_single_sample:
+                if valid.any():
+                    self.open_3d_button.state(["!disabled"])
+                else:
+                    self.detail.configure(text=f"{sample.source_id}\nNo valid geometry for 3D")
+            z_depth_viz = depth_to_viz(z_depth, valid)
+            depth_axis.imshow(z_depth_viz, interpolation="nearest")
+            rgb_uint8 = np.rint(np.clip(arrays["rgb"], 0, 1) * 255).astype(np.uint8)
+            overlay = ((rgb_uint8.astype(np.float32) + z_depth_viz) * 0.5).astype(np.uint8)
+            interpolated_depth_axis.imshow(overlay, interpolation="nearest")
+            interpolated_depth_axis.set_title("RGB + Z-depth overlay", color="#ffffff", fontsize=10, fontweight="semibold")
+            ray_z = arrays["rays"][..., 2]
+            ray_min, ray_max = np.percentile(ray_z, (1, 99))
+            if ray_max - ray_min < 1e-6:
+                ray_min, ray_max = float(ray_z.min()), float(ray_z.max())
+                if ray_max - ray_min < 1e-6:
+                    ray_min, ray_max = ray_min - 0.01, ray_max + 0.01
+            ray_z_axis.imshow(
+                ray_z, cmap="Spectral", vmin=ray_min, vmax=ray_max,
+                interpolation="nearest",
+            )
+            ray_z_axis.set_title(
+                f"Ray Z · {ray_min:.2f} to {ray_max:.2f}",
+                color="#ffffff", fontsize=10, fontweight="semibold",
+            )
+            valid_depth = z_depth[valid]
+            if valid_depth.size:
+                histogram_axis.hist(valid_depth, bins=48, color="#57c7b5", alpha=0.9)
+            histogram_axis.set_title("Z-depth distribution", color="#ffffff", fontsize=10, fontweight="semibold")
+            histogram_axis.set_xlabel("Meters", color="#aebdc9", fontsize=8)
+            histogram_axis.set_ylabel("Pixels", color="#aebdc9", fontsize=8)
+            histogram_axis.grid(axis="y", color="#35414d", alpha=0.7)
+            changed = True
+        if changed:
+            self.canvas.draw_idle()
+        if self.gallery_pending:
+            self.root.after(50, self._show_gallery_results, generation)
+
+    def _open_gallery_sample(self, event):
+        if event.button != 1 or event.inaxes is None:
+            return
+        sample = getattr(event.inaxes, "_mdda_sample", None)
+        row = self.sample_rows.get(sample)
+        if row:
+            self.tree.selection_set(row)
+            self.tree.focus(row)
+            self.tree.see(row)
+
+    def _open_selected_3d(self):
+        row = self._current_row()
+        sample = self.samples.get(row)
+        if sample is None:
+            return
+        try:
+            open_polyscope_sample(sample.path)
+        except (OSError, RuntimeError) as exc:
+            self.preview_error.configure(text=str(exc))
+            self.preview_error.pack(fill="x", after=self.detail.master)
+
+    def _toggle_tree_rule(self, event):
+        row = self.tree.identify_row(event.y)
+        column = self.tree.identify_column(event.x)
+        if not row or column != "#1":
+            return
+        self.tree.selection_set(row)
+        self.tree.focus(row)
+        scope = self.scopes[row]
+        sample = self.samples.get(row)
+        effective = is_selected(
+            self.rules, scope.dataset, sample.release, sample.hierarchy,
+            sample.source_id, self.default_include,
+        ) if sample else _scope_selected(self.rules, scope, self.default_include)
+        value = not effective
+        try:
+            update_rule(self.project, scope, value, protected_roots=self.protected_roots)
+            self.rules = read_rules(self.project)
+        except (OSError, ValueError, StoragePreflightError) as exc:
+            self.notice.configure(text=f"Could not save project\n{exc}")
+            return "break"
+        self._refresh_counts()
+        self.notice.configure(text=f"Saved project {self.project.name}")
+        return "break"
+
+    def _clear_tree_rule(self, event):
+        row = self.tree.identify_row(event.y)
+        if not row or self.tree.identify_column(event.x) != "#1":
+            return
+        try:
+            update_rule(self.project, self.scopes[row], None, protected_roots=self.protected_roots)
+            self.rules = read_rules(self.project)
+        except (OSError, ValueError, StoragePreflightError) as exc:
+            self.notice.configure(text=f"Could not save project\n{exc}")
+            return "break"
+        self._refresh_counts()
+        self.notice.configure(text="Cleared row rule; inherited inclusion policy")
+        return "break"
+
+    def _toggle_default_include(self):
+        value = bool(self.default_var.get())
+        try:
+            update_default_include(self.project, value, protected_roots=self.protected_roots)
+            self.default_include = value
+            self._refresh_counts()
+        except (OSError, ValueError, StoragePreflightError) as exc:
+            self.default_var.set(self.default_include)
+            self.notice.configure(text=f"Could not save project\n{exc}")
+            return
+        policy = "include" if value else "exclude"
+        self.notice.configure(text=f"Uncurated samples will {policy} by default")
+
+
+def show_curation(dataset, samples, project, rules, default_include, protected_roots, *, open_sample):
+    """Run a desktop session over one published dataset and one project."""
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        raise ValueError(f"Graphical curation needs a desktop display ({exc})") from exc
+    try:
+        window = _CurationWindow(root, dataset, samples, project, rules, default_include, protected_roots, open_sample)
+        root.protocol("WM_DELETE_WINDOW", root.quit)
+        root.mainloop()
+    finally:
+        window.gallery_executor.shutdown(wait=False, cancel_futures=True)
+        root.destroy()

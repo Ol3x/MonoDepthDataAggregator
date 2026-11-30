@@ -1,5 +1,152 @@
 # Human Evaluation and Feedback
 
+## Source distribution verification — 2026-11-30
+
+Run `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_packaging.py -v`. Expect an offline build, temporary wheel installation and passing import checks.
+
+Feedback:
+
+## iBims-1 plane audit — 2026-11-30
+
+Run `micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims_planes corridor_03`. Inspect wall label 5, which should report 49,272 valid pixels and a median residual near 5.004 mm. See the [core-wide audit](../docs/datasets/ibims-1.md#core-wide-plane-audit) for the full check.
+
+Feedback:
+
+## iBims-1 and real mixed aggregation — 2026-11-30
+
+Run `micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims corridor_01 --check-only`. Expect 306,965 valid pixels. The frame is published locally. To inspect it, run `micromamba run -n monodepth-data-aggregator python -m ds_utils.browse iBims-1 --gui --project projects/ibims-review.json`. See [dataset notes and acquisition](../docs/datasets/ibims-1.md).
+
+Feedback:
+
+## Project processing recipes — 2026-11-30
+
+Run the [project processing example](../README.md#apply-project-specific-processing). For the three published Hypersim frames the example crop gives three inclusion records with valid_fraction 1.0.
+
+Feedback:
+
+## Reading frozen mixtures — 2026-11-30
+
+Export a manifest and run the [Python consumption example](../README.md#read-the-selected-samples-in-python) from the checkout, setting the manifest filename to your export. Each selected frame should print its dataset, source ID and number of valid points.
+
+Feedback:
+
+## Reproducible selection replay — 2026-11-30
+
+Follow the [manifest example](../README.md#export-and-verify-a-selected-sample-manifest) to export and replay a project. Both commands should succeed on the same catalog. Replay after another matching archive is published should report changed selection.
+
+Feedback:
+
+## DIODE investigation — 2026-11-30
+
+The [DIODE inspection guide](../docs/datasets/diode.md) includes manual acquisition and exact commands for repeating the overlap check. If you know which release supplied the local intrinsics note, please record its origin here.
+
+Release or calibration provenance:
+
+## Paged curation gallery — 2026-11-30
+
+Run `micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project projects/hypersim-review.json`. Selecting the dataset root should show the three published frames. Selecting a frame should switch to its individual inspection view. Groups with four or more frames show Previous and Next. The local catalog currently fits on one page.
+
+Feedback on the gallery or a defect:
+
+## Larger hierarchy rows and default inclusion policy — 2026-11-30
+
+Launch curation with your existing project or a new project:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project projects/hypersim-review.json
+```
+
+Hierarchy rows and Include checkboxes should now be noticeably larger. Each
+row has one Include checkbox; clicking it flips that row's effective state.
+Right-click its checkbox to clear the row rule. Use **Include uncurated
+samples by default** to switch the project fallback between include and
+exclude. Existing version 1 projects continue to default to exclude. Please
+record whether the rows and checkboxes are large enough for comfortable use,
+and whether checkbox state and clearing rules are easy to understand.
+
+## Review separate sample views — 2026-11-30
+
+Select a scene, then select one of its samples. The right pane should show one row with RGB, depth, ray Z and histogram. Use Open 3D view to launch Polyscope. Clicking a gallery image should select the sample without opening Polyscope.
+
+## Check scene navigation responsiveness — 2026-11-30
+
+Select the Hypersim scene or camera row. The window should respond immediately while RGB and range thumbnails appear progressively. Select a frame to open Polyscope without waiting for a second array read in the curation window.
+
+## Polyscope desktop renderer — 2026-11-30
+
+The sample 3D view now opens in Polyscope. Confirm the Tk curation window
+remains responsive while the Polyscope window is open. The point cloud
+should contain every pixel with valid geometry, colored from RGB, facing +Z,
+with +Y down and +X right.
+
+## Scene previews and Polyscope sample view — 2026-11-30
+
+To try the new flow, open the curation window and select the ai_001_001
+scene row. It should show paired RGB and range previews for its three
+published frames. Click a preview or frame row to open a browser tab with
+the full point cloud. The desktop needs OpenGL 3.3 support.
+
+## Full-resolution point clouds — 2026-11-30
+
+Reopen the viewer with your existing project and select frame 0001. Expect
+the point-cloud title to show 786,432 points. Rotate it or click a pixel to
+probe the geometry. Redrawing the full cloud can take longer.
+
+## Camera-facing point cloud — 2026-11-30
+
+Reopen the viewer with your existing project and choose a frame. The point
+cloud should open upright, facing in the same direction as the RGB image.
+Drag to see the depth from another angle. The Z ticks can overlap in the
+head-on view.
+
+## Increase desktop text size — 2026-11-30
+
+The scalable Tk build is installed in the project environment. Close and
+reopen the viewer using the same launch command and project file. The
+tree, buttons and status text should now be larger. See the walkthrough
+below if you need the launch command.
+
+## Curate the three published Hypersim frames — 2026-11-30
+
+From the checkout on a desktop with the project environment installed:
+
+```bash
+project_dir=$(mktemp -d)
+project="$project_dir/keep.json"
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project "$project"
+```
+
+Select the dataset and click **Include**. Expand the release and select
+`ai_001_001`, then click **Exclude**. Expand the scene and `cam_00`,
+choose frame `0001`, and click **Include**. Expect the dataset row to show
+`1/3`, with a linked preview for frame `0001`. Close the viewer and repeat
+the launch command to confirm the same choice persists. The viewer loads the
+published catalog when it opens and can truncate long hierarchy labels.
+
+Is it easy to tell which rule includes or excludes a particular frame?
+Record observations or defects in the existing feedback section below.
+
+## Browse the expanded Hypersim sample set — 2026-11-30
+
+Frames 1 and 2 of `ai_001_001/cam_00` are now saved with frame 0 in the
+configured `std` directory. The writer checks the exact archive entry after
+sync and reports a changed entry rather than returning its path.
+
+From the checkout, open the catalog and then preview frame 1 on a desktop.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 cam_00
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 cam_00 \
+    --open evermotion_dataset/scenes/ai_001_001/images/scene_cam_00_final_hdf5/frame.0001.color.hdf5
+```
+
+Expect frames `0000`, `0001` and `0002` under the same camera. Click the
+RGB or range panel to mark the same pixel in both images and in the cloud.
+Press Escape to clear the marker, or drag to rotate the cloud. The desktop
+preview requires an interactive Matplotlib backend. This checkpoint verified
+publication and retry for two frames in one camera. Record any feedback in
+the existing section below.
+
 ## Check or convert a short Hypersim frame list — 2026-11-30
 
 From the checkout, run this optional read-only check in the existing project
@@ -325,7 +472,7 @@ Write answers, bug reports, observations and feature requests here.
 
 - **RDR2.** The configured `raw`, `std` and `std_viz` directories were absent, and their nearest existing ancestors were on the root filesystem. The intended dataset volume could not be confirmed. If the data is already acquired, reconnect and mount its intended device using your normal procedure. Then run `python -c 'from config import dataset_paths; print(dataset_paths["rdr2"]["raw"].is_dir())'` from the repository root. A readable raw directory should produce `True`. If the device is mounted and this still returns `False`, compare the directory with the `raw` entry in `config_local.py`. A verified release is needed before providing acquisition instructions.
 - **structured3D and irs.** No entries in `config_local.py`. If already acquired, add `raw`, `std` and `std_viz` absolute paths using `config_local.example.py` as a guide. Point `raw` to the existing dataset root.
-- **Other configured datasets.** The latest 2026-11-30 check found readable raw directories and existing `std` and `std_viz` directories for Hypersim, WMGStereo, iBims-1, NYU-Depth-V2, HAMMER and DIODE. Hypersim's configured output contained the existing frame 0 archive. The current sandbox adds nested mounts under the Hypersim output directory, which the writer's preflight rejects.
+- **Other configured datasets.** The latest 2026-11-30 check found readable raw directories and existing `std` and `std_viz` directories for Hypersim, WMGStereo, iBims-1, NYU-Depth-V2, HAMMER and DIODE. Hypersim's configured output contains frames 0–2 from `ai_001_001/cam_00`.
 
 ## Resolved feedback
 

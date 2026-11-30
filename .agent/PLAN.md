@@ -1,5 +1,37 @@
 # Living development plan
 
+## Source distribution verification — 2026-11-30
+
+Source-package checks now include current dataset notes, diagnostics and adapter modules. Online environment resolution and automated CI remain open.
+
+## iBims-1 plane audit — 2026-11-30
+
+Completed the iBims-1 core-wide plane check. Outstanding geometry work includes the DIODE independent registration and NYUv2 depth frame.
+
+## iBims-1 and real mixed aggregation — 2026-11-30
+
+First real two-dataset mixture verified. Extend independent geometry checks to more iBims-1 samples and preserve separate annotation layers where the schema supports them.
+
+## Project processing recipes — 2026-11-30
+
+Aggregation recipes now cover native-grid crops and a post-crop coverage threshold. Validate a real multi-dataset mixture when another adapter passes its geometry gate.
+
+## Reading frozen mixtures — 2026-11-30
+
+A model-independent Python iterator now loads frozen selections. Manifest-defined filters and transforms remain open.
+
+## Reproducible selection replay — 2026-11-30
+
+Selection replay now records project rules and the input catalog list. Project-specific filtering and preprocessing remain open.
+
+## DIODE investigation — 2026-11-30
+
+Resolve the DIODE calibration discrepancy with independent RGB correspondences before enabling geometry publication.
+
+## Paged curation gallery — 2026-11-30
+
+Gallery rendering is now bounded to three samples. Initial measurements for the real three-archive catalog and a synthetic 10,000-row hierarchy are in QUALITY.md. Measure archive enumeration on a larger real catalog before introducing an index.
+
 Status as of 2026-11-30. The baseline repository and configured storage were inspected. See QUALITY.md for executed checks and PROGRESS.md for the resume checkpoint.
 
 | Priority | Task | Exit evidence | Status |
@@ -8,10 +40,10 @@ Status as of 2026-11-30. The baseline repository and configured storage were ins
 | P0 | Establish baseline | Reproducible test command, synthetic fixtures, baseline results and clean-install path; record failures | Clean Micromamba install and synthetic tests verified for scalar geometry and spatial arrays. Conversion baseline pending |
 | P0 | Specify canonical geometry and data contract | Written conventions, source-backed decisions and independent analytic tests | Scalar geometry and v1 spatial array validation synthetic-tested. Metadata validation, calibration correspondence and serialization pending |
 | P0 | Validate NYUv2 reference behavior | Primary-source audit, synthetic HDF5 tests, real-data check if authorized and available | Projection audit and bounded real depth-field comparison complete. Labeled depth frame and pixel origin unresolved |
-| P0 | Reliable conversion and indexing | Stable source IDs, hierarchy mapping, crash/retry tests, no input mutation | Hypersim accepts explicit frame lists. Real check-only and synthetic publication and retry passed. Indexing pending |
+| P0 | Reliable conversion and indexing | Stable source IDs, hierarchy mapping, crash/retry tests, no input mutation | Hypersim publishes and retries a real explicit frame list. Writer checks the exact archive path after sync. Indexing pending |
 | P0 | First real frame | Convert, verify, publish and inspect one local frame | Complete for Hypersim `ai_001_001/cam_00/0`. Verified on disk and in TkAgg |
 | P1 | First complete vertical slice | Convert fixture, visualize, select, aggregate, reproduce manifest | Conversion, preview, project selection and manifest verification exercised on one local frame |
-| P1 | Interactive curation | Executed UI tests, independent project isolation, hierarchy and selection semantics | Terminal selection verified. Graphical integration needs access to an interactive display for verification |
+| P1 | Interactive curation | Executed UI tests, independent project isolation, hierarchy and selection semantics | Tk hierarchy, selection, preview and manifest export verified on three Hypersim frames. Larger catalogs unmeasured |
 | P1 | Audit remaining existing adapters | Per-dataset evidence and validation status | Pending |
 | P1 | Public documentation and CI | Clean environment install, examples, documented limitations and passing checks | Pending |
 | P2 | Measure and improve scaling | Reproducible benchmarks and justified improvements | Pending |
@@ -38,14 +70,14 @@ pixels. NYU output remains gated on the labeled depth convention.
 
 The terminal browser now lists published archives by stored release,
 scene and camera and opens an exact source ID in the preview. Independent project files drive terminal selection and deterministic manifests.
-Manifest verification detects missing and changed archive bytes. Next, connect
-selection to graphical preview and hierarchy navigation, then reassess catalog
-scaling with multi-frame evidence.
+Manifest verification detects missing and changed archive bytes. The Tk viewer
+connects project selection to the hierarchy and linked preview. The next curation milestone is to measure catalog scan and tree
+population costs before choosing an indexing or pagination approach.
 
 The current Hypersim converter accepts a bounded list of explicit frames in
-one scene and camera. Two additional local frames round-tripped in memory.
-The current sandbox adds nested mounts under the configured std directory, so
-the writer refused live publication. The published catalog still has one frame.
+one scene and camera. The configured catalog now contains frames 0–2 of
+`ai_001_001/cam_00`. Frames 1 and 2 were reopened from disk, checked against
+the released geometry, and reused on an identical retry. The desktop curation check used this three-frame catalog.
 
 ## Blockers / decisions
 Fresh Micromamba environments used cached conda-forge packages and NumPy wheels. Online dependency resolution remains unverified here. The preflight requires Linux procfs and caller-confirmed mount identity. It reports a snapshot. Live mount changes, quota and write failures must be handled by the writer. The NYU reference script requires h5py and an external projective geometry helper. The toolbox projects points into the RGB frame while storing depth-camera scalar values, and the labeled file's exact preparation path remains open. The toolbox also uses different pixel origins in its back-projection and rectification routines. Inspect independent labeled-release evidence before connecting a metric NYU writer. Legacy writers still reference the former `data_processing` namespace and configuration names. See USER_REVIEW.md for storage and environment blockers.

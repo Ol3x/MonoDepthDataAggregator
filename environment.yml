@@ -11,4 +11,6 @@ dependencies:
   - pip:
       - numpy>=1.26
       - h5py>=3.12
+      - Pillow>=11
       - matplotlib>=3.8
+      - polyscope>=2.3

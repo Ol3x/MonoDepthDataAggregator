@@ -4,7 +4,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from ds_utils.browse import published_samples
+import numpy as np
+
+from ds_utils import browse
 from ds_utils.writer import _archive_metadata
 
 
@@ -30,7 +32,7 @@ class BrowseTests(unittest.TestCase):
             (root / "linked.zip").symlink_to(name)
             (root / "notes.txt").touch()
             errors = []
-            samples = list(published_samples(
+            samples = list(browse.published_samples(
                 root, "hypersim", report_error=lambda path, exc: errors.append(path.name)
             ))
         self.assertCountEqual(errors, ["broken.zip", "future.zip", "linked.zip"])
@@ -39,3 +41,40 @@ class BrowseTests(unittest.TestCase):
         self.assertEqual(samples[0].release, "example release")
         self.assertEqual(samples[0].source_id, "opaque ID")
         self.assertEqual(samples[0].path.name, name)
+
+    def test_preview_rechecks_the_entry_found_during_scan(self):
+        metadata = {
+            "dataset": "hypersim", "release": "fixture", "source_id": "one",
+            "source_path": "one.hdf5", "hierarchy": ["scene"],
+            "adapter_version": "1", "preprocessing": {},
+        }
+        arrays = {
+            "rgb": np.zeros((1, 1, 3), dtype=np.float32),
+            "range_m": np.array([[7]], dtype=np.float32),
+            "rays": np.array([[[0, 0, -1]]], dtype=np.float32),
+            "geometry_valid": np.array([[True]]),
+        }
+        name, encoded = _archive_metadata(metadata)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / name
+            with ZipFile(path, "w") as archive:
+                archive.writestr("metadata.json", encoded)
+                for field, array in arrays.items():
+                    with archive.open(f"{field}.npy", "w") as member:
+                        np.save(member, array, allow_pickle=False)
+            sample, = browse.published_samples(root, "hypersim", report_error=self.fail)
+            loaded = browse.read_published_preview(sample, "hypersim")
+            np.testing.assert_array_equal(loaded["rays"], arrays["rays"])
+
+            other = path.rename(root / "outside-catalog")
+            path.symlink_to(other)
+            with self.assertRaisesRegex(ValueError, "Cannot preview"):
+                browse.read_published_preview(sample, "hypersim")
+
+            path.unlink()
+            _, changed = _archive_metadata(dict(metadata, hierarchy=["changed scene"]))
+            with ZipFile(path, "w") as archive:
+                archive.writestr("metadata.json", changed)
+            with self.assertRaisesRegex(ValueError, "catalog identity changed"):
+                browse.read_published_preview(sample, "hypersim")

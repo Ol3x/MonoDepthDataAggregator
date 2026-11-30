@@ -71,11 +71,13 @@ from the released world positions relative to the camera center. The saved
 archive was also exercised in the TkAgg preview.
 
 A later bounded check on 2026-11-30 processed frames 0, 1 and 2 of the
-same camera using the explicit frame list. On frames 1 and 2, all 786,432
-pixels had valid geometry. The archive round trips in memory preserved
-the spatial arrays. The maximum residual of the reconstructed world offsets
-was 1.573 mm for frame 1 and 1.340 mm for frame 2, using each frame's released
-pose, world positions and scene scale. RGB, range and point clouds for both
-frames were inspected using headless Matplotlib renders. Publication of the
-new frames was blocked by nested mounts inside the configured output
-directory. These checks cover one scene and camera.
+same camera using the explicit frame list. Frames 1 and 2 were published to
+the configured standardized directory after the previously blocked attempt.
+Both archives passed ZIP integrity checks, preserved all four spatial arrays
+on reopen, and reused their original files on retry. Each frame has 786,432
+valid pixels. The maximum residual of reconstructed world offsets was 1.573
+mm for frame 1 and 1.340 mm for frame 2, using each frame's released pose,
+world positions and scene scale. Both previews rendered with Agg. The saved
+frame 1 also opened through the sample browser in TkAgg and supported linked
+pixel inspection and cloud rotation. These publication checks cover one
+scene and camera.

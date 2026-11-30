@@ -25,7 +25,8 @@ If your installation provides Micromamba, replace `mamba env create` with
 
 The environment installs NumPy for sample validation. The tests need no
 dataset or local configuration. The packaging test builds archives in a
-temporary directory using the environment's build tools. To check the installed
+temporary directory using the environment's build tools, installs the resulting
+wheel there, and imports its public modules from outside the checkout. To check the installed
 geometry module, run this from outside the checkout using the same environment.
 
 ```bash
@@ -243,8 +244,9 @@ paths for Linux bind mounts that report the same device.
 
 The result describes the current mount namespace and free space. Device names
 can change between boots. Confirm the source against the intended volume before
-using it. The draft writer holds the verified directory open and reports I/O
-failures. Run the legacy scripts only as reference material.
+using it. The draft writer holds the verified directory open and checks mounts
+at the exact archive path. Other nested mounts can coexist with a flat archive
+write. Run the legacy scripts only as reference material.
 
 ## Browse published samples
 
@@ -274,7 +276,8 @@ memory for sorting.
 
 Run these commands from the checkout on Linux. Use an existing project
 directory outside the configured dataset directories. A new project starts
-with every sample excluded.
+with every sample excluded unless its default policy is changed in the
+curation window. Exact sample and hierarchy rules override that fallback.
 
 ```bash
 project_dir=$(mktemp -d)
@@ -294,10 +297,49 @@ hierarchy headings. Use a different project file for an independent selection.
 
 An exact sample rule takes precedence. Otherwise the longest matching
 hierarchy prefix wins, with release-specific rules winning ties. A dataset
-rule supplies the fallback. Group rules also apply to matching archives
-published later. Project edits save rules without scanning the catalog.
-Listing evaluates those rules against the current catalog. Project edits
-never write standardized archives.
+rule supplies the next fallback, followed by the project default inclusion
+policy. Group rules also apply to matching archives published later. Project
+edits save rules without scanning the catalog. Listing evaluates those rules
+against the current catalog. Project edits never write standardized archives.
+
+### Curate with the desktop viewer
+
+From the checkout on a desktop with Tk, Matplotlib and OpenGL available, open
+the same project in the graphical browser.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project "$project"
+```
+
+Expand the release, scene and camera rows to find published frames. Use
+the arrow keys to move through the tree or click a row. Group rows show
+included and total sample counts. Each row has one Include checkbox; clicking
+it flips that row's effective inclusion and saves a rule. Right-click its
+checkbox to clear the rule and inherit from its parent or the project default.
+Use **Include uncurated samples by default** above the hierarchy to choose
+whether samples without a matching rule are included or excluded. Edits save
+immediately to the project file and are available to terminal listing and
+manifest export.
+
+Select a dataset, release, scene or camera to browse its frames. The gallery shows up to three frames per page. Use **Previous** and **Next** to move through the group. Each row shows RGB, Z-depth, an RGB/Z-depth overlay for checking pixel alignment,
+the unit-ray Z component and a valid Z-depth histogram. All image views
+retain their native pixel grid without resampling. Select an individual sample
+to show its 2D views. Click **Open 3D view** to launch the full-resolution
+point cloud in Polyscope. It includes every pixel with valid geometry, opens
+facing forward along the camera axis, and uses +X right and +Y down. Drag to
+rotate and inspect the point cloud.
+
+The viewer opens one dataset and one project at a time. It scans metadata
+at startup and builds a tree of all published entries. Reopen it to pick
+up newly published frames or project edits made in another session.
+
+On Linux, if the desktop text remains tiny, install the Xft build of Tk in
+the project environment and reopen the viewer. This build supports scalable
+fonts on X11.
+
+```bash
+micromamba install -n monodepth-data-aggregator -c conda-forge 'tk=8.6.13=xft*'
+```
 
 ## Export and verify a selected sample manifest
 
@@ -322,3 +364,66 @@ Export reads metadata for the entire supplied catalog and stops on catalog
 errors. It reads selected archives in full for hashing. Verification reads
 only the listed archives. The checksum covers stored bytes. Array validation
 and geometric checks are part of standardization.
+
+
+Version 2 manifests also store the dataset list, selection rules and fallback
+policy used for export. To repeat that selection against the current catalogs,
+run the following command. Replay fails if a newly published frame would now
+be selected. Ordinary verification keeps checking the frozen set. Version 1
+manifests support ordinary verification.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.manifest --replay "$manifest"
+```
+
+### Read the selected samples in Python
+
+From the checkout, pass a loaded manifest and the locally configured standardized
+roots to the iterator. It yields a metadata dictionary and NumPy arrays for each
+entry, including any stored observation and fill masks. Each archive is hashed
+and its spatial arrays validated before the sample reaches the caller. A failure
+later in the manifest raises at that entry. Exhaust the iterator to check every
+sample. The iterator preserves source resolution and manifest ordering.
+
+```python
+import json
+from pathlib import Path
+
+from config import dataset_paths
+from ds_utils.manifest import iter_samples
+
+manifest = json.loads(Path("selection-manifest.json").read_text(encoding="utf-8"))
+roots = {name: paths["std"] for name, paths in dataset_paths.items()}
+for metadata, arrays in iter_samples(manifest, roots):
+    valid = arrays["geometry_valid"]
+    points_m = arrays["rays"][valid] * arrays["range_m"][valid, None]
+    print(metadata["dataset"], metadata["source_id"], len(points_m))
+```
+
+### Apply project-specific processing
+
+Freeze a processing recipe from the exported manifest. This example takes a
+512 × 384 crop starting at source column 128 and row 64, then keeps samples
+with valid geometry in at least 95% of the cropped pixels.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.aggregate freeze "$manifest" \
+    --crop 128 64 512 384 --min-valid-fraction 0.95 > "$project_dir/cropped-recipe.json"
+micromamba run -n monodepth-data-aggregator python -m ds_utils.aggregate audit "$project_dir/cropped-recipe.json"
+```
+
+The version 1 recipe embeds the frozen manifest, crop rectangle and threshold.
+Keep it with the project. The audit emits one JSON record per candidate with
+its identity, measured coverage and inclusion decision. An out-of-bounds crop
+raises an error. Omitting the crop preserves the full image. The default
+coverage threshold is zero, including samples with no valid geometry.
+
+In the Python example above, load the recipe JSON and use
+`ds_utils.aggregate.iter_project_samples(recipe, roots)` in place of
+`iter_samples(manifest, roots)`. All spatial arrays share the same crop,
+including optional provenance masks and calibrated rays. Output pixel (0, 0)
+corresponds to the crop's source origin. When present, the returned pinhole
+principal point is expressed on the cropped grid. The source archive and its
+dataset preprocessing record remain available through the embedded manifest.
+
+The [iBims-1 core raw adapter](docs/datasets/ibims-1.md) supports single-image conversion and has been checked against released floor and wall planes. Pass both `hypersim` and `iBims-1` to the manifest exporter to build a mixed selection.

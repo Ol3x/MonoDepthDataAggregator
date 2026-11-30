@@ -1,5 +1,140 @@
 # Quality and verification ledger
 
+## Source distribution verification — 2026-11-30
+
+The expanded source-package fixture reproduced a missing tools/check_diode_overlap.py. After including it, the source archive built a wheel offline, installed into an empty target, and imported each packaged module from that target in isolated Python mode. Dependencies came from the existing dedicated environment. All 85 tests passed with desktop checks enabled.
+
+## iBims-1 plane audit — 2026-11-30
+
+Checked 8,540,098 valid pixel-plane comparisons across 96 annotated images. The median of the 244 plane medians was 0.957 mm, with maximum 5.004 mm. Four additional images had no annotated planes. No missing-equation or input issues arose. All 85 tests passed with desktop checks enabled.
+
+## iBims-1 and real mixed aggregation — 2026-11-30
+
+Five independent annotated planes across three real images gave median absolute residuals of 0.79–1.86 mm. Published corridor_01 twice through mount preflight and reused the identical archive. Frozen replay verified four archives from two datasets. The 512 × 384 crop gave iBims-1 coverage 0.999313 and Hypersim coverage 1.0. All 84 tests passed with desktop checks enabled.
+
+## Project processing recipes — 2026-11-30
+
+The three real Hypersim crops each had shape 384 × 512 and coverage 1.0. Compared every cropped array with an independent source slice and reverified the original checksums. All 83 tests passed with desktop checks enabled. Synthetic data exercised rejection and the exact coverage boundary.
+
+## Reading frozen mixtures — 2026-11-30
+
+Executed the README point reconstruction example against the three published Hypersim frames. Each yielded 786,432 points. All 81 tests passed with desktop checks enabled. New fixtures cover optional masks, backward and sideways rays, checksum drift and missing arrays.
+
+## Reproducible selection replay — 2026-11-30
+
+A v1 baseline exported against Hypersim and DIODE verified three real Hypersim archives. A v2 export replayed the same three, including the empty DIODE catalog as an input. All 79 tests passed with desktop checks enabled. A fixture published an additional selected archive and confirmed that replay rejected the drift while frozen verification passed.
+
+## DIODE investigation — 2026-11-30
+
+Inspected four real DIODE crops and compared same-scan depth under two projection hypotheses. Reproduction commands, source references, pixel counts and unresolved calibration evidence are in [the dataset investigation](../docs/datasets/diode.md).
+
+## Paged curation gallery — 2026-11-30
+
+All 78 tests passed with MDDA_TEST_DESKTOP=1 in the dedicated Micromamba environment. The pagination fixture navigated seven frames across two releases, including the final partial page and a return to single-sample inspection. A 1280×800 Tk session loaded the three published Hypersim frames and then selected frame 1. All four image panels populated per frame. One local run took 0.66 s and 0.27 s respectively through Tk update. A separate metadata-only scan of the three archives took 0.51 ms. Constructing a Tk window with 10,000 in-memory identities in 100 scenes took 0.26 s before its first event update. This excludes archive scanning and rendering. Filesystem cache state was uncontrolled.
+
+## Larger hierarchy controls and default inclusion policy — 2026-11-30
+
+Added coverage for project default persistence, explicit rule precedence,
+version 1 project compatibility and manifest inclusion from the fallback.
+The Tk desktop test exercises the default toggle, one-click inclusion rules,
+row override precedence and preview error recovery. All 77 tests passed with
+`MDDA_TEST_DESKTOP=1`, including the Tk interaction test. Appearance has not
+been reviewed in a human screenshot yet; the maintainer should confirm the
+new control size is comfortable.
+
+## Responsive scene navigation — 2026-11-30
+
+All 75 tests passed, with the desktop-only Tk fixture skipped. Changed preview loading to background workers and progressive UI updates. Gallery screenshot and latency on a larger scene remain to be checked manually.
+
+## Polyscope desktop renderer — 2026-11-30
+
+The existing 75-test suite passed before switching rendering backends.
+Confirmed the installed Polyscope wheel imports and reviewed its documented
+camera direction options. Full desktop Polyscope launch remains to be
+visually verified because the automated test session did not exercise the
+native OpenGL window.
+
+## Scene previews and WebGL sample view — 2026-11-30
+
+The 75-test suite passed, with one desktop test skipped because the run did
+not enable the interactive UI fixture. A synthetic HTML smoke check
+confirmed the browser output is a Scatter3d scene containing every valid
+point and launches through the system browser hook. Tk scene-gallery
+interaction and the browser rendering of a full Hypersim cloud remain to be
+visually confirmed.
+
+## Full-resolution point clouds — 2026-11-30
+
+All 75 tests passed with desktop checks enabled. A regression fixture checks
+signed coordinates and exact membership above the previous 20,000-point
+limit. The live Tk workflow verified all 786,432 points in frame 1,
+including rotation and pixel probing. The full automated interaction run
+took about nine seconds on this machine, including two screenshots and
+manifest verification.
+
+## Camera-facing point cloud — 2026-11-30
+
+All 74 tests passed with desktop checks enabled. The projection regression
+checks screen direction and relative depth in both layouts. The live Tk run
+checked rotation and the linked probe. The head-on screenshot shows the Z
+ticks overlapping because the axis points into the view.
+
+## Scalable desktop font verification — 2026-11-30
+
+- Installed Tk 8.6.13 Xft in the existing named Micromamba environment.
+  The package transaction changed only Tk. A screenshot exposed oversized
+  text from the original point-size request. Sizing from measured line height
+  produced readable controls and a visible preview at 800 × 460 and
+  1280 × 700. The live Hypersim curation and manifest check passed.
+- All 73 tests passed with `MDDA_TEST_DESKTOP=1` after the font adjustment.
+
+## Desktop text sizing — 2026-11-30
+
+- The named Micromamba environment passed all 73 tests with
+  `MDDA_TEST_DESKTOP=1`. The three-frame Hypersim workflow also passed
+  keyboard navigation, probe, rotation, project selection and manifest checks.
+- Tk reported only the fixed family and resolved 13-, 16- and 18-point
+  requests to the same 10-point font. The Micromamba dry run resolved only a
+  Tk build replacement. The Xft install and final desktop font appearance
+  remain unverified because the existing environment is read-only here.
+
+## Graphical curation recovery — 2026-11-30
+
+- Ran `MDDA_TEST_DESKTOP=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` on the existing display, and repeated with `python -O`. Both runs passed all 73 tests without skips. The desktop fixture covered missing and corrupt archives, project save failures, and preview recovery.
+- Launched the browse entry point with `hypersim --gui --project` and a temporary project. Native Tk events moved between frames with the Down key, sampled a pixel, cleared it with Escape, and rotated the point cloud. Dataset inclusion, scene exclusion and frame inclusion selected only frame 1 of the three published frames. Terminal listing agreed, a separate project started empty, and manifest verification reported one archive. SHA-256 checks of all three archives were unchanged.
+- Inspected screenshots at 1280 × 700 and 800 × 460. Reduced the embedded cloud zoom so axis labels fit at the smaller size in the default view. Long tree labels can still truncate, with their full text in the detail pane. The desktop run covered one scene and camera. Catalog scaling and desktop behavior on other platforms remain unmeasured.
+
+## Flat archive publication recovery — 2026-11-30
+
+- The existing named Micromamba environment passed all 69 baseline tests.
+  The new regression failed on both initial publication and retry when the
+  archive was replaced after directory sync. With the fix, normal and
+  optimized runs of `python -m unittest discover -s tests -v` each passed
+  70 tests with zero skips. Writer fixtures also tested an unrelated nested
+  mount, a mount at the archive path, a late mount on retry, directory
+  replacement, concurrent writes, and interruption before and after linking.
+  Mount edge cases used injected procfs records or descriptor mount IDs.
+- Inspected the configured `std` mount independently with
+  `findmnt -n --nofsroot -T "$std" -o TARGET,SOURCE,FSROOT`, confirmed it was
+  writable and checked free space. The earlier nested mounts under the
+  Hypersim output directory were absent in this session. With confirmed mount
+  arguments, `python -m ds_utils.hypersim ai_001_001 cam_00 1 2` published
+  two 22,808,220-byte archives. A second run produced the same paths, SHA-256
+  hashes, inodes and modification times. The prior archive and 17 inspected
+  raw files kept their fingerprints.
+- Both new archives passed ZIP CRC and metadata checks, and reopening
+  preserved the four native-grid arrays exactly. Masks and ranges matched
+  the released entity and depth arrays. An independent world-offset oracle
+  using each released pose and scene scale measured maximum residuals of
+  1.573 mm and 1.340 mm for frames 1 and 2 across all 786,432 pixels each.
+  The browse command listed frames 0–2 in order. Both new archives rendered
+  with Agg. The browse CLI opened frame 1 at a 1200 × 550 Tk window, where
+  native events exercised both image probes, Escape and cloud rotation.
+  The reviewed screenshot showed some label crowding after rotation.
+- The storage checks are snapshots and assume a stable writer-managed
+  directory and mount. Power-loss recovery and larger catalogs remain
+  unmeasured. No other scene or camera was newly published in this run.
+
 ## Explicit Hypersim frame lists — 2026-11-30
 
 - The persistent Micromamba environment passed the 63-test baseline and all
@@ -126,7 +261,7 @@ Record observed evidence here. The first executed baseline is dated below.
 |---|---|---|---|---|---|
 | NYU Depth V2 (labeled) | [Release, toolbox projection audit and local field evidence](../docs/datasets/nyu-depth-v2.md) | Generic scalar geometry only | Headers, one RGB read and 108 paired raw and filled locations from three frames | Exact labeled depth frame, pixel origin, split, crop alignment and conversion pending | Adapter unverified |
 
-| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | Full RGB, range and geometry check on one frame | Publication blocked. Tilt-shift and unrendered pixels pending | Real-data checked, one frame |
+| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | Three frames published and checked. Two more frames checked in memory for lens shift and unrendered pixels | Publication exercised on one camera | Real-data checked within the documented scope |
 
 Add rows only for actual adapters or explicitly planned integrations. Link to detailed dataset documentation in `docs/datasets/` once created.
 

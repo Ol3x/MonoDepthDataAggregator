@@ -1,6 +1,7 @@
 """Publish one validated draft v1 sample to verified Linux storage."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import ExitStack, contextmanager
 from hashlib import sha256
 import json
 import os
@@ -103,23 +104,28 @@ def _write_archive(stream, metadata: bytes, arrays: dict[str, np.ndarray]) -> No
                 np.lib.format.write_array(member, array, version=(1, 0), allow_pickle=False)
 
 
-def _matches_existing(stream, directory: int, name: str) -> bool:
+@contextmanager
+def _open_archive_entry(directory: int, name: str) -> Iterator[int]:
     # Inspect the inode without opening a symlink, device, or named pipe for I/O.
     fd = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
     try:
         if _mount_id(fd) != _mount_id(directory):
             raise StoragePreflightError(f"Existing archive {name} is on another mount")
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size != stream.tell():
-            return False
-        with open(f"/proc/self/fd/{fd}", "rb") as existing:
-            stream.seek(0)
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                if existing.read(len(chunk)) != chunk:
-                    return False
-            return not existing.read(1)
+        yield fd
     finally:
         os.close(fd)
+
+
+def _matches_existing(stream, fd: int) -> bool:
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_size != stream.tell():
+        return False
+    with open(f"/proc/self/fd/{fd}", "rb") as existing:
+        stream.seek(0)
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            if existing.read(len(chunk)) != chunk:
+                return False
+        return not existing.read(1)
 
 
 def _check_directory(output: Path, directory: int) -> None:
@@ -178,11 +184,12 @@ def write_sample(
     ) as (output, directory):
         try:
             fd = os.open(".", os.O_TMPFILE | os.O_RDWR, 0o644, dir_fd=directory)
-            with os.fdopen(fd, "w+b") as stream:
+            with os.fdopen(fd, "w+b") as stream, ExitStack() as entries:
                 _write_archive(stream, encoded, arrays)
                 stream.flush()
                 os.fsync(stream.fileno())
                 _check_directory(output, directory)
+                archive_fd = stream.fileno()
                 try:
                     os.link(
                         f"/proc/self/fd/{stream.fileno()}",
@@ -191,10 +198,17 @@ def write_sample(
                         follow_symlinks=True,
                     )
                 except FileExistsError:
-                    if not _matches_existing(stream, directory, name):
+                    archive_fd = entries.enter_context(_open_archive_entry(directory, name))
+                    if not _matches_existing(stream, archive_fd):
                         raise SampleConflictError(f"Existing archive differs for {output / name}")
                 os.fsync(directory)
                 _check_directory(output, directory)
+                # Keep the linked or compared inode open until its name is checked.
+                with _open_archive_entry(directory, name) as current:
+                    if not os.path.samestat(os.fstat(current), os.fstat(archive_fd)):
+                        raise StoragePreflightError(
+                            f"Output archive {output / name} changed during the write"
+                        )
         except OSError as exc:
             raise SampleWriteError(f"Cannot write archive {output / name}: {exc}") from exc
     return output / name
