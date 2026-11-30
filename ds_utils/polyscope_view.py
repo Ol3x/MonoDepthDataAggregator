@@ -52,11 +52,10 @@ print(json.dumps(monitors))
     cloud.add_color_quantity("RGB", colors, enabled=True)
     ps.set_up_dir("neg_y_up")
     ps.set_front_dir("z_front")
-    ps.look_at_dir(
-        (0.0, 0.0, 0.0),
-        (0.0, 0.0, 1.0),
-        (0.0, -1.0, 0.0),
-    )
+    target = points.mean(axis=0)
+    distance = max(float(points[:, 2].max() - points[:, 2].min()), 1.0) * 1.5
+    camera = (target[0], target[1], target[2] - distance)
+    ps.look_at_dir(camera, target, (0.0, -1.0, 0.0))
     ps.show()
 
 
