@@ -362,7 +362,7 @@ class _CurationWindow:
                 axis.title.set_color("#e1e4e8")
                 axis.set_axis_off()
             axes[0].set_title("Loading sample…", color="#dce6ee", fontsize=9)
-            axes[1].set_title("Z-depth · nearest", color="#dce6ee", fontsize=9)
+            axes[1].set_title("Z-depth", color="#dce6ee", fontsize=9)
             axes[2].set_title("RGB + Z-depth overlay", color="#dce6ee", fontsize=9)
             axes[3].set_title("Ray Z", color="#dce6ee", fontsize=9)
             axes[4].set_title("Z-depth distribution", color="#dce6ee", fontsize=9)
