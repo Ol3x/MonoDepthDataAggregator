@@ -4,6 +4,35 @@ This file is maintained jointly by the development agent and the user.
 
 ## Latest development session
 
+2026-11-30 — The library now checks the v1 spatial arrays for common shape,
+dtype, valid RGB, positive finite metric range at valid pixels, and finite
+forward unit rays. It also checks that an observed pixel cannot be marked
+filled when both provenance masks are supplied. The installed example and all
+30 tests passed in local Micromamba environments.
+
+Optional manual check from the repository root. Create the environment first
+only if it is missing. The install command also brings NumPy into an existing
+project environment.
+
+```bash
+mamba env create --file environment.yml
+mamba run -n monodepth-data-aggregator python -m pip install --no-build-isolation .
+mamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_sample.py -v
+```
+
+Expect nine passing tests. Run the shell block in
+[Validate a sample](../README.md#validate-a-sample) to see
+`Sample arrays are valid`. Replacing `np.nan` with `0` in that block should
+raise a `ValueError` for `range_m`. With Micromamba, use `micromamba create`
+and `micromamba run`.
+
+The checks cover in-memory numeric arrays. Metric scale, camera calibration,
+alignment and provenance metadata require separate verification. The sandbox
+blocked home environment registration. Testing used temporary Micromamba
+roots and cached packages and wheels. No new feedback questions this session.
+
+## Previous development session — scalar packaging
+
 2026-11-30 — The scalar pinhole geometry API can now be installed and used
 outside the source checkout. The new Mamba environment includes the tools for
 building and testing it. I verified the install, the example below and all 21
@@ -107,7 +136,7 @@ Write answers, bug reports, observations and feature requests here.
 
 - **RDR2.** The configured `raw`, `std` and `std_viz` directories were absent, and their nearest existing ancestors were on the root filesystem. The intended dataset volume could not be confirmed. If the data is already acquired, reconnect and mount its intended device using your normal procedure. Then run `python -c 'from config import dataset_paths; print(dataset_paths["rdr2"]["raw"].is_dir())'` from the repository root. A readable raw directory should produce `True`. If the device is mounted and this still returns `False`, compare the directory with the `raw` entry in `config_local.py`. A verified release is needed before providing acquisition instructions.
 - **structured3D and irs.** No entries in `config_local.py`. If already acquired, add `raw`, `std` and `std_viz` absolute paths using `config_local.example.py` as a guide. Point `raw` to the existing dataset root.
-- **Other configured datasets.** Hypersim, WMGStereo, iBims-1, NYU-Depth-V2, HAMMER and DIODE had readable raw directories on separate mounts. The configured `std` and `std_viz` directories were absent for all of those except Hypersim. No derived directories were created.
+- **Other configured datasets.** Hypersim, WMGStereo, iBims-1, NYU-Depth-V2, HAMMER and DIODE had readable raw directories on separate mounts. At the latest 2026-11-30 check, their configured `std` and `std_viz` directories were absent, including Hypersim's. If you expected existing derived samples, reconnect the intended device and compare its mount and directory names with the `std` and `std_viz` entries in `config_local.py`.
 
 ## Resolved feedback
 

@@ -32,11 +32,13 @@ class PackagingTests(unittest.TestCase):
             "docs/datasets/nyu-depth-v2.md",
             "ds_utils/__init__.py",
             "ds_utils/geometry.py",
+            "ds_utils/sample.py",
             "environment.yml",
             "pyproject.toml",
             "tests/test_config.py",
             "tests/test_geometry.py",
             "tests/test_packaging.py",
+            "tests/test_sample.py",
         )
         with TemporaryDirectory() as workdir:
             source = Path(workdir) / "source"
@@ -70,7 +72,9 @@ class PackagingTests(unittest.TestCase):
             with zipfile.ZipFile(archive) as wheel:
                 contents = set(wheel.namelist())
             modules = {name for name in contents if name.endswith(".py")}
-            self.assertEqual(modules, {"ds_utils/__init__.py", "ds_utils/geometry.py"})
+            self.assertEqual(
+                modules, {"ds_utils/__init__.py", "ds_utils/geometry.py", "ds_utils/sample.py"}
+            )
             self.assertTrue(any(name.endswith("/licenses/LICENSE") for name in contents))
 
     def run_python(self, *args, cwd):

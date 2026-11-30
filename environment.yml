@@ -7,3 +7,5 @@ dependencies:
   - pip
   - setuptools>=77
   - wheel
+  - pip:
+      - numpy>=1.26

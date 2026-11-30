@@ -1,6 +1,18 @@
 # Persistent development log
 
 ## Resume checkpoint
+- Branch `autonomous-development`, starting HEAD `ee101ab`. The initial worktree was clean. No new answers or reported defects were recorded in USER_REVIEW.md. The controller can checkpoint the reviewed changes directly from the worktree.
+- Resume with the [array validator example](../README.md#validate-a-sample) and [validation evidence](QUALITY.md#2026-11-30-spatial-array-validation-evidence). Next implement runtime storage checks using temporary fixtures before enabling any writer. The [NYU audit](../docs/datasets/nyu-depth-v2.md) still governs the labeled depth frame and pixel convention.
+
+## 2026-11-30 — Spatial array validation
+
+- Added `ds_utils.sample.validate_sample_arrays` for the shared RGB, metric range, ray and mask grids in the v1 sample draft. The analytic test projects a non-square set of points in an asymmetric camera and checks the float32 grid against the scalar reference.
+- Review found that checking a subclass's reported dtype before inspecting its underlying array could admit an invalid input. Reproduced the acceptance, fixed it and retained the test. Documented ray tolerance, provenance mask relationships and the limits of numerical validation.
+- Created the named environment in temporary Micromamba roots from the tracked specification, using cached conda-forge archives and cached NumPy wheels. All 30 tests passed on NumPy 1.26.4 and 2.2.6. On 2.2.6, all 30 also passed with optimized Python and from the extracted source archive. The installed validator passed the README example and rejected an invalid depth sentinel. See QUALITY.md for details.
+- Rechecked the configured storage roles. Six raw roots were readable, bounded NYU RGB and depth field reads succeeded, and RDR2's intended volume is still unresolved. Hypersim's output directories were absent in the current check. All dataset access was read-only.
+
+## Previous checkpoint — scalar packaging
+
 - Branch `autonomous-development`, starting HEAD `d9bdab7`. The controller had already checkpointed storage and geometry work in `6d4513d`. The working tree was clean at session start. The packaging changes are left unstaged for the controller.
 - A separate camera-convention update appeared in `AGENTS.md` during the session. It agrees with the existing sample contract and geometry tests. The file was preserved and is outside this packaging checkpoint.
 - Resume with [the environment and test instructions](../README.md#install-and-test). Review `git status --short` for interrupted work before making edits. There were no new answers or reported defects in USER_REVIEW.md.

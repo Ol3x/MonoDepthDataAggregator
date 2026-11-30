@@ -2,9 +2,9 @@
 
 This is an in-memory contract for aligned monocular RGB and metric depth. The
 scalar reference in `ds_utils.geometry` implements the rectified pinhole
-equations and calibration updates for crops and resizing. Array validation,
-serialization and adapter integration are pending. Existing standardized files
-have no v1 designation.
+equations and calibration updates for crops and resizing. The validator in
+`ds_utils.sample` checks the spatial array fields. Serialization and adapter
+integration are pending. Existing standardized files have no v1 designation.
 
 ## Sample fields
 
@@ -12,15 +12,17 @@ have no v1 designation.
 |---|---|---|
 | `rgb` | `H × W × 3`, float32 | Red, green, blue channels in `[0, 1]`, finite. Unsigned 8-bit source RGB maps to `value / 255` without a transfer-function change. Record any other color processing. |
 | `range_m` | `H × W`, float32 | Euclidean distance in meters from the camera origin along the corresponding ray. Positive and finite at geometry-valid pixels. Use NaN for missing or unusable range. |
-| `rays` | `H × W × 3`, float32 | Finite, forward-pointing unit directions in camera coordinates, including at pixels with missing range. |
+| `rays` | `H × W × 3`, float32 | Finite directions in camera coordinates with positive Z and an L2 norm within an absolute tolerance of `1e-6` of one, including at pixels with missing range. |
 | `geometry_valid` | `H × W`, bool | Whether metric range is available and usable for geometry. A sample may contain zero valid pixels. |
 | `source_observed` | `H × W`, bool, optional | Whether source evidence records an observation mapped to that pixel. It may differ from `geometry_valid` and carries no guarantee that the stored range equals the source measurement. Omit when unknown. |
 | `depth_filled` | `H × W`, bool, optional | Whether the depth was supplied by filling an unobserved location, when that distinction can be established. Record interpolation or other preprocessing separately. |
 
 `H` and `W` are positive. All spatial fields share the same grid. `geometry_valid`
-is false exactly where `range_m` is NaN. Semantic or
-instance labels and other optional annotations need documented identities and
-alignment. Minimum valid coverage and other quality thresholds belong to curation.
+is false exactly where `range_m` is NaN. When both provenance masks are supplied,
+a filled pixel must be unobserved. Either provenance mask can be true at a pixel
+whose range was deemed unusable. Semantic or instance labels and other optional
+annotations need documented identities and alignment. Minimum valid coverage and
+other quality thresholds belong to curation.
 
 Each sample carries schema version `1`, dataset and release identity, a stable
 release-scoped source sample ID, the documented logical hierarchy where available,
@@ -29,6 +31,20 @@ record references relative to the configured raw root. Record source fingerprint
 where feasible. Missing hierarchy stays unknown. No world pose is implied by the
 camera coordinates. Pose, when available, needs an explicit convention and frame
 identifier before it can be used by a consumer.
+
+## Array validation
+
+Call `ds_utils.sample.validate_sample_arrays` with the field names as keyword
+arguments. It reads NumPy arrays without modifying them and raises `ValueError`
+with the affected field name when a check fails. It accepts strided and read-only
+arrays and float32 values in either byte order. Supply validity as explicit
+boolean arrays. Omit optional provenance masks when their meaning cannot be
+established.
+
+Successful validation covers shape, dtype, numerical bounds, unit ray norms and
+the relationships between depth and masks. Verifying RGB channel order, metric
+units, alignment, ray correspondence to intrinsics, and provenance metadata
+requires separate evidence.
 
 ## Camera coordinates and pixel centers
 
