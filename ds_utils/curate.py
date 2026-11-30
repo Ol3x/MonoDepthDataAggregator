@@ -26,6 +26,7 @@ class _CurationWindow:
         root.title(f"Curate {dataset} — {project}")
         root.geometry("1280x700")
         root.minsize(800, 460)
+        root.after_idle(lambda: root.state("zoomed"))
         for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
             ui_font = font.nametofont(name, root=root)
             # Size by rendered height because Xft can scale the same font
