@@ -258,28 +258,31 @@ class _CurationWindow:
         self.canvas.draw_idle()
 
     def _draw_scene_gallery(self):
-        from math import ceil
+        import numpy as np
 
         self.gallery_generation += 1
         generation = self.gallery_generation
         self.gallery_axes.clear()
         self.gallery_pending.clear()
-        columns = 2
-        rows = ceil(len(self.gallery_samples) / columns) if self.gallery_samples else 1
-        grid = self.figure.add_gridspec(rows, columns)
+        rows = max(1, len(self.gallery_samples))
+        grid = self.figure.add_gridspec(
+            rows, 4, height_ratios=[1] * rows,
+            width_ratios=(1.15, 1.15, 1.15, 1.0), hspace=0.38, wspace=0.16,
+        )
         for index, sample in enumerate(self.gallery_samples):
-            cell = grid[index // columns, index % columns].subgridspec(1, 2)
-            axes = (
-                self.figure.add_subplot(cell[0, 0]),
-                self.figure.add_subplot(cell[0, 1]),
-            )
+            axes = tuple(self.figure.add_subplot(grid[index, column]) for column in range(4))
             for axis in axes:
                 axis._mdda_sample = sample
                 axis.set_facecolor("#202833")
                 axis.title.set_color("#e1e4e8")
                 axis.set_axis_off()
-            axes[0].set_title("Loading preview…", color="#dce6ee", fontsize=9)
-            axes[1].set_title("Range (m)", color="#dce6ee", fontsize=9)
+            axes[0].set_title("Loading sample…", color="#dce6ee", fontsize=9)
+            axes[1].set_title("Euclidean depth (m)", color="#dce6ee", fontsize=9)
+            axes[2].set_title("Ray Z", color="#dce6ee", fontsize=9)
+            axes[3].set_axis_on()
+            axes[3].tick_params(colors="#aebdc9", labelsize=8)
+            for spine in axes[3].spines.values():
+                spine.set_color("#465360")
             self.gallery_axes[sample] = axes
             self.gallery_pending.add(sample)
             self.gallery_executor.submit(self._load_gallery_sample, generation, index, sample)
@@ -311,7 +314,7 @@ class _CurationWindow:
             self.gallery_pending.discard(sample)
             if axes is None:
                 continue
-            rgb_axis, depth_axis = axes
+            rgb_axis, depth_axis, ray_z_axis, histogram_axis = axes
             if error:
                 rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)
                 continue
@@ -321,6 +324,18 @@ class _CurationWindow:
                 depth_to_viz(arrays["range_m"], arrays["geometry_valid"]),
                 interpolation="nearest",
             )
+            ray_z_axis.imshow(
+                arrays["rays"][..., 2], cmap="coolwarm", vmin=-1, vmax=1,
+                interpolation="nearest",
+            )
+            ray_z_axis.set_title("Unit ray Z component", color="#dce6ee", fontsize=9)
+            valid_depth = arrays["range_m"][arrays["geometry_valid"]]
+            if valid_depth.size:
+                histogram_axis.hist(valid_depth, bins=48, color="#57c7b5", alpha=0.9)
+            histogram_axis.set_title("Depth distribution", color="#dce6ee", fontsize=9)
+            histogram_axis.set_xlabel("Meters", color="#aebdc9", fontsize=8)
+            histogram_axis.set_ylabel("Pixels", color="#aebdc9", fontsize=8)
+            histogram_axis.grid(axis="y", color="#35414d", alpha=0.7)
             changed = True
         if changed:
             self.canvas.draw_idle()
