@@ -49,10 +49,12 @@ def is_selected(rules, dataset, release, hierarchy, source_id):
     return rules.get(Scope(dataset), False)
 
 
-def _read_rules(path):
+def _read_rules(path, *, required=False):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
+        if required:
+            raise
         return {}
     with os.fdopen(fd, encoding="utf-8") as stream:
         info = os.fstat(stream.fileno())
@@ -84,11 +86,11 @@ def _read_rules(path):
     return rules
 
 
-def read_rules(path: Path):
+def read_rules(path: Path, *, required=False):
     """Read a project snapshot. A new project has no selected samples."""
     if not path.parent.is_dir():
         raise ValueError(f"project directory does not exist: {path.parent}")
-    return _read_rules(path)
+    return _read_rules(path, required=required)
 
 
 def update_rule(path: Path, scope: Scope, selected: bool | None, *, protected_roots):

@@ -1,5 +1,14 @@
 # Human Evaluation and Feedback
 
+## Export a selection manifest — 2026-11-30
+
+Follow [Export and verify a selected sample manifest](../README.md#export-and-verify-a-selected-sample-manifest)
+after the curation example. The JSON should list the published Hypersim frame
+and verification should report one archive. An excluded frame produces an
+empty list. The manifest command hashes whole selected archives. On larger
+projects this requires a full read of each selected ZIP. Feedback can go in
+the existing section below.
+
 ## Save a curation project — 2026-11-30
 
 Run the three commands in [Save choices in a curation project](../README.md#save-choices-in-a-curation-project).

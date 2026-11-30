@@ -1,5 +1,16 @@
 # Quality and verification ledger
 
+## Deterministic selection manifest — 2026-11-30
+
+- The 63-test suite passed in the persistent Micromamba environment. Synthetic
+  tests exercised deterministic ordering, independent SHA-256 checks, changed
+  and missing inputs, and unreadable catalog entries.
+- Two exports from the real Hypersim inclusion project were byte-identical.
+  The exclusion project exported zero entries. The saved inclusion manifest
+  verified independently after the temporary source project was removed.
+- This run covered one published archive. Throughput at larger scale and
+  aggregation filters or transforms remain unmeasured.
+
 ## Project-scoped terminal curation — 2026-11-30
 
 - Ran the named Micromamba environment's unittest discovery with 58 passing

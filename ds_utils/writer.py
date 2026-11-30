@@ -52,6 +52,10 @@ def _validate_pinhole_intrinsics(intrinsics: object) -> None:
         raise ValueError(f"Invalid metadata intrinsics: {exc}") from exc
 
 
+def _archive_name(dataset: str, release: str, source_id: str) -> str:
+    return sha256(_json_bytes([dataset, release, source_id])).hexdigest() + ".zip"
+
+
 def _archive_metadata(metadata: dict) -> tuple[str, bytes]:
     if not isinstance(metadata, dict) or not (
         _REQUIRED_METADATA_FIELDS <= metadata.keys() <= _METADATA_FIELDS
@@ -85,8 +89,7 @@ def _archive_metadata(metadata: dict) -> tuple[str, bytes]:
         raise ValueError("metadata preprocessing must contain finite JSON values") from exc
     if json.loads(encoded)["preprocessing"] != parameters:
         raise ValueError("metadata preprocessing must use JSON types and string keys")
-    identity = _json_bytes([metadata[name] for name in _IDENTITY_FIELDS])
-    return sha256(identity).hexdigest() + ".zip", encoded
+    return _archive_name(*(metadata[name] for name in _IDENTITY_FIELDS)), encoded
 
 
 def _write_archive(stream, metadata: bytes, arrays: dict[str, np.ndarray]) -> None:

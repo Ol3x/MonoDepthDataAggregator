@@ -21,6 +21,21 @@ class PublishedSample:
     path: Path
 
 
+def _read_identity(archive, path, dataset):
+    metadata = json.loads(archive.read("metadata.json"))
+    if not isinstance(metadata, dict):
+        raise ValueError("expected a metadata object")
+    version = metadata.pop("schema_version", None)
+    if type(version) is not int or version != 1:
+        raise ValueError(f"unsupported schema version {version!r}")
+    name, _ = _archive_metadata(metadata)
+    if metadata["dataset"] != dataset or path.name != name:
+        raise ValueError("archive location does not match its sample identity")
+    return PublishedSample(
+        metadata["release"], tuple(metadata["hierarchy"]), metadata["source_id"], path
+    )
+
+
 def published_samples(root, dataset, *, report_error):
     """Read metadata only, reporting unusable entries through report_error."""
     for path in Path(root).iterdir():
@@ -30,21 +45,11 @@ def published_samples(root, dataset, *, report_error):
             if path.is_symlink() or not path.is_file():
                 raise ValueError("expected a regular archive file")
             with ZipFile(path) as archive:
-                metadata = json.loads(archive.read("metadata.json"))
-            if not isinstance(metadata, dict):
-                raise ValueError("expected a metadata object")
-            version = metadata.pop("schema_version", None)
-            if type(version) is not int or version != 1:
-                raise ValueError(f"unsupported schema version {version!r}")
-            name, _ = _archive_metadata(metadata)
-            if metadata["dataset"] != dataset or path.name != name:
-                raise ValueError("archive location does not match its sample identity")
+                sample = _read_identity(archive, path, dataset)
         except (BadZipFile, EOFError, KeyError, OSError, ValueError, RuntimeError) as exc:
             report_error(path, exc)
             continue
-        yield PublishedSample(
-            metadata["release"], tuple(metadata["hierarchy"]), metadata["source_id"], path
-        )
+        yield sample
 
 
 def main():

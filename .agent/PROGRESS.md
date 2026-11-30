@@ -1,5 +1,14 @@
 # Persistent development log
 
+## Deterministic selection manifest — 2026-11-30
+
+- Added a read-only export and verification command. Two project files over
+  the same published Hypersim catalog produced one-sample and empty manifests.
+  The included archive checksum matched an independent full-file read, and
+  verification worked after removing the temporary project file.
+- Next, connect graphical preview and hierarchy selection. Establish
+  multi-frame browsing and manifest costs before introducing an index.
+
 ## Project-scoped terminal curation — 2026-11-30
 
 - Added persistent dataset, hierarchy and exact sample rules to the terminal

@@ -274,3 +274,27 @@ rule supplies the fallback. Group rules also apply to matching archives
 published later. Project edits save rules without scanning the catalog.
 Listing evaluates those rules against the current catalog. Project edits
 never write standardized archives.
+
+## Export and verify a selected sample manifest
+
+With `project` and `project_dir` set as in the curation example, clear the
+scene exclusion and export the result from the checkout.
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 --project "$project" --clear
+manifest="$project_dir/selection-manifest.json"
+micromamba run -n monodepth-data-aggregator python -m ds_utils.manifest hypersim --project "$project" > "$manifest"
+micromamba run -n monodepth-data-aggregator python -m ds_utils.manifest --verify "$manifest"
+```
+
+Pass multiple dataset names to export across datasets. The manifest fixes the
+selected set by dataset, release and source ID, with a SHA-256 checksum of
+each archive. Verification uses the current local storage configuration and
+works independently of the project file. It fails if a listed archive is
+unavailable or its bytes change. Regenerating against the same selection and
+catalog produces identical JSON.
+
+Export reads metadata for the entire supplied catalog and stops on catalog
+errors. It reads selected archives in full for hashing. Verification reads
+only the listed archives. The checksum covers stored bytes. Array validation
+and geometric checks are part of standardization.

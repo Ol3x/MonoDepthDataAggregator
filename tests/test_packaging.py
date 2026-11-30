@@ -40,6 +40,7 @@ class PackagingTests(unittest.TestCase):
             "ds_utils/preview.py",
             "ds_utils/browse.py",
             "ds_utils/selection.py",
+            "ds_utils/manifest.py",
             "environment.yml",
             "pyproject.toml",
             "tests/test_config.py",
@@ -93,6 +94,7 @@ class PackagingTests(unittest.TestCase):
                     "ds_utils/preview.py",
                     "ds_utils/browse.py",
                     "ds_utils/selection.py",
+                    "ds_utils/manifest.py",
                 },
             )
             self.assertTrue(any(name.endswith("/licenses/LICENSE") for name in contents))
