@@ -1,5 +1,14 @@
 # Quality and verification ledger
 
+## Scalable desktop font verification — 2026-11-30
+
+- Installed Tk 8.6.13 Xft in the existing named Micromamba environment.
+  The package transaction changed only Tk. A screenshot exposed oversized
+  text from the original point-size request. Sizing from measured line height
+  produced readable controls and a visible preview at 800 × 460 and
+  1280 × 700. The live Hypersim curation and manifest check passed.
+- All 73 tests passed with `MDDA_TEST_DESKTOP=1` after the font adjustment.
+
 ## Desktop text sizing — 2026-11-30
 
 - The named Micromamba environment passed all 73 tests with

@@ -2,17 +2,10 @@
 
 ## Increase desktop text size — 2026-11-30
 
-The existing Tk build uses a fixed-size bitmap font. From your terminal,
-enable scalable text in the project environment with:
-
-```bash
-micromamba install -n monodepth-data-aggregator -c conda-forge 'tk=8.6.13=xft*'
-```
-
-Close and reopen the viewer with the same project file. The tree, buttons
-and status text should then use the larger font requested by the viewer.
-The installation transaction was checked with a dry run. This session
-could not write to the existing environment to test the final font appearance.
+The scalable Tk build is installed in the project environment. Close and
+reopen the viewer using the same launch command and project file. The
+tree, buttons and status text should now be larger. See the walkthrough
+below if you need the launch command.
 
 ## Curate the three published Hypersim frames — 2026-11-30
 

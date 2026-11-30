@@ -1,5 +1,11 @@
 # Persistent development log
 
+## Scalable desktop font installed — 2026-11-30
+
+- Installed Tk with Xft after access to the named environment was granted.
+  The viewer now sizes its fonts using measured line height. Verified on
+  the existing display and reran the desktop suite.
+
 ## Desktop text sizing — 2026-11-30
 
 - Addressed the user's report of tiny curation text. The viewer requests a

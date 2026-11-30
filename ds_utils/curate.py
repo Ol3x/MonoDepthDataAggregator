@@ -28,7 +28,11 @@ class _CurationWindow:
         root.minsize(800, 460)
         for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
             ui_font = font.nametofont(name, root=root)
-            ui_font.configure(size=max(13, abs(ui_font.cget("size"))))
+            # Size by rendered height because Xft can scale the same font
+            # request differently from Tk's reported display scaling.
+            size = ui_font.cget("size")
+            line_height = ui_font.metrics("linespace")
+            ui_font.configure(size=round(size * 22 / line_height))
         body_font = font.nametofont("TkDefaultFont", root=root)
         ttk.Style(root).configure("Treeview", rowheight=body_font.metrics("linespace") + 8)
         panes = ttk.Panedwindow(root, orient="horizontal")
