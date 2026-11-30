@@ -96,7 +96,7 @@ class _CurationWindow:
         style.map("Exclude.TButton", background=[("active", "#75424d")])
         style.configure(
             "Treeview", background="#1b222b", fieldbackground="#1b222b",
-            foreground="#f1f5f8", rowheight=tree_font.metrics("linespace") + 14,
+            foreground="#f1f5f8", rowheight=tree_font.metrics("linespace") + 3,
             font=tree_font, borderwidth=0, relief="flat", lightcolor="#1b222b",
             darkcolor="#1b222b", focuscolor="#1b222b",
         )
