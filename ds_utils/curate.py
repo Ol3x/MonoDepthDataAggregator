@@ -119,6 +119,7 @@ class _CurationWindow:
         viewer = ttk.Frame(panes, padding=8)
         panes.add(sidebar, weight=0)
         panes.add(viewer, weight=1)
+        root.after_idle(lambda: panes.sashpos(0, int(root.winfo_width() * 0.30)))
 
         controls = ttk.Frame(sidebar)
         controls.pack(side="bottom", fill="x", pady=(8, 0))
