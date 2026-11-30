@@ -161,11 +161,15 @@ class _CurationWindow:
             self.detail.configure(text=sample.source_id)
             try:
                 arrays = self.open_sample(sample)
-            except ValueError as exc:
+            except (OSError, RuntimeError, ValueError) as exc:
                 self.preview_error.configure(text=str(exc))
                 self.preview_error.pack(fill="x", after=self.detail)
             else:
-                open_polyscope_sample(sample.path)
+                try:
+                    open_polyscope_sample(sample.path)
+                except (OSError, RuntimeError) as exc:
+                    self.preview_error.configure(text=str(exc))
+                    self.preview_error.pack(fill="x", after=self.detail)
             self.canvas.draw_idle()
             return
 

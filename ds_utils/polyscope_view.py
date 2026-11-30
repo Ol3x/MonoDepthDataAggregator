@@ -13,12 +13,21 @@ def show_polyscope(archive_path):
     distances = arrays["range_m"][valid]
     points = arrays["rays"][valid] * distances[:, None]
     colors = arrays["rgb"][valid]
+    import tkinter as tk
+
+    screen = tk.Tk()
+    screen.withdraw()
+    width = screen.winfo_screenwidth()
+    height = screen.winfo_screenheight()
+    screen.destroy()
+
     ps.init()
+    ps.set_window_size(width, height)
     cloud = ps.register_point_cloud("Camera points", points)
     cloud.add_color_quantity("RGB", colors, enabled=True)
     ps.set_up_dir("neg_y_up")
     ps.set_front_dir("z_front")
-    ps.set_view_target((0.0, 0.0, 0.0))
+    ps.reset_camera_to_home_view()
     ps.show()
 
 

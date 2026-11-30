@@ -130,12 +130,35 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
 
 def open_polyscope_sample(archive_path):
     """Launch the independent Polyscope viewer process for a standardized sample."""
+    import os
     import subprocess
     import sys
+    import time
 
-    return subprocess.Popen([
-        sys.executable, "-m", "ds_utils.polyscope_view", str(archive_path),
-    ])
+    command = [sys.executable, "-m", "ds_utils.polyscope_view", str(archive_path)]
+    display = os.environ.get("DISPLAY")
+    displays = [display] if display else []
+    alternate = ":1" if display != ":1" else ":0"
+    if os.path.exists(f"/tmp/.X11-unix/X{alternate[1:]}"):
+        displays.append(alternate)
+    if not displays:
+        raise RuntimeError("No local X11 display is available for Polyscope")
+
+    failures = []
+    for candidate in displays:
+        environment = os.environ.copy()
+        environment["DISPLAY"] = candidate
+        process = subprocess.Popen(
+            command, env=environment, stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE, text=True,
+        )
+        deadline = time.monotonic() + 1.5
+        while process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if process.poll() is None:
+            return process
+        failures.append(f"{candidate}: {process.stderr.read().strip()}")
+    raise RuntimeError("Polyscope could not open a graphics context. " + " | ".join(failures))
 
 
 def show_sample(**arrays):
