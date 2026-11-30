@@ -52,7 +52,11 @@ print(json.dumps(monitors))
     cloud.add_color_quantity("RGB", colors, enabled=True)
     ps.set_up_dir("neg_y_up")
     ps.set_front_dir("z_front")
-    ps.reset_camera_to_home_view()
+    ps.look_at_dir(
+        (0.0, 0.0, 0.0),
+        (0.0, 0.0, 1.0),
+        (0.0, -1.0, 0.0),
+    )
     ps.show()
 
 
