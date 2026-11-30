@@ -146,3 +146,13 @@ Before writing, verify that the intended storage device is mounted, the destinat
 Prioritize validating and improving adapters using small representative samples from available local datasets. Perform bounded, resumable conversions within the daily development window; do not launch unbounded bulk processing by default. Keep actual conversion state and scientific validation evidence. Preserve provenance and original logical hierarchy. Do not expose dataset contents or private paths in public commits. If sandbox permissions prevent reading or writing a configured location, report the blocker and continue with synthetic tests or other tasks; never bypass the sandbox.
 
 Keep `config_local.py` untracked and provide `config_local.example.py` for other users. Preserve configured locations when refactoring the configuration implementation. The current configuration is a starting point, not a restriction on future architecture.
+
+`config_local.py` is the authoritative user-specific storage configuration.
+
+At the beginning of development, inspect `dataset_paths` and discover locally available datasets in their configured `raw` directories.
+
+Prioritize integrating and validating datasets that are already available locally. Write standardized data exclusively to their configured `std` directories and visualization artifacts to their configured `std_viz` directories.
+
+Use `std` and `std_viz` consistently throughout the codebase. Remove the obsolete `fmt`, `fmt_viz` and `format_paths` references.
+
+Never relocate existing data, modify raw datasets or override user-configured storage paths. Report unavailable datasets and storage devices in `.agent/USER_REVIEW.md`.

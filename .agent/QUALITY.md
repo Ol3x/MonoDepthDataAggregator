@@ -1,6 +1,6 @@
 # Quality and verification ledger
 
-Initial state: no checks have been executed by the author of this setup. Agents must replace unknowns with observed evidence, not assumptions.
+Record observed evidence here. The first executed baseline is dated below.
 
 ## Validation levels
 - Unverified: no supporting execution or convention audit.
@@ -11,24 +11,49 @@ Initial state: no checks have been executed by the author of this setup. Agents 
 ## Dataset ledger
 | Dataset/release | Convention sources | Synthetic checks | Real-data scope | Known limitations | Status |
 |---|---|---|---|---|---|
-| NYU Depth V2 (release to verify) | Human reference script supplied; primary sources pending | Not run | Not run | Depth/ray/mask/crop conventions and recovery pending audit | Unverified |
+| NYU Depth V2 (labeled) | [Release, toolbox projection audit and local field evidence](../docs/datasets/nyu-depth-v2.md) | Generic scalar geometry only | Headers, one RGB read and 108 paired raw and filled locations from three frames | Exact labeled depth frame, pixel origin, split, crop alignment and conversion pending | Adapter unverified |
 
 Add rows only for actual adapters or explicitly planned integrations. Link to detailed dataset documentation in `docs/datasets/` once created.
 
 ## Check matrix
 | Area | Expected evidence | Current result |
 |---|---|---|
-| Install and imports | Clean environment command and result | Unknown |
-| Geometry | Independent analytic fixtures, off-axis rays, crop/resize, reprojection | Unknown |
-| Schema | Shape/dtype/range/units/mask validation and invalid-input tests | Unknown |
+| Install and imports | Clean environment command and result | `config` loaded with `python -I -S`; no packaging metadata present. Legacy NYU formatter import failed |
+| Geometry | Independent analytic fixtures, off-axis rays, crop/resize, reprojection | Scalar pinhole, crop and half-pixel resize calibration synthetic-tested. Array resampling and alignment pending |
+| Schema | Shape/dtype/range/units/mask validation and invalid-input tests | [v1 sample draft](../docs/sample-contract-v1.md). Executable array validation pending |
 | Conversion | Determinism, duplicate handling, restart, errors and atomicity | Unknown |
 | Hierarchy | Stable source IDs and logical hierarchy preservation | Unknown |
 | Visualization | Actual executed UI/CLI workflows, alignment and screenshots where possible | Unknown |
 | Curation | Selection persistence, override semantics and project isolation | Unknown |
 | Aggregation | Reproducible manifests, independent mixtures, missing-source detection | Unknown |
-| Security and privacy | Read-only inputs, safe paths and loading, no secret/data commits | Unknown |
+| Security and privacy | Read-only inputs, safe paths and loading, no secret/data commits | Configuration import refuses relative paths, overlaps with any configured raw root and existing symlink loops. Runtime writer checks pending |
 | Performance | Recorded workload, environment, timings and memory | Unknown |
 | CI | Workflow execution result or explicitly local-only verification | Unknown |
+
+## 2026-11-30 evidence
+
+- `python -m unittest discover -v` before adding tests ran zero tests. A separate isolated import demonstrated both target validation failures against the starting working tree.
+- `python -m unittest discover -s tests -v` passed nine configuration tests. Temporary directory and symlink fixtures cover lexical and resolved overlap, missing destinations, invalid ancestors, no local configuration, and preservation of configured paths.
+- `python -I -S` with the repository on `sys.path` loaded all seven local entries, whose roles and `Path` values matched `config_local.py` after `expanduser()`. Six raw roots were readable. No raw or output directories were written.
+- The same isolated interpreter loaded and validated all nine example entries. `git diff --check` passed. `git add` failed because `.git/index.lock` could not be created on the read-only filesystem.
+- `h5dump -H` on selected labeled NYU datasets and a one-location hyperslab read of `/images`, `/depths` and `/rawDepths` succeeded. No geometry or visual alignment validation ran. See the [dataset inspection record](../docs/datasets/nyu-depth-v2.md).
+- `python -m format.nyuv2.format_nyuv2` stopped with `ModuleNotFoundError: No module named 'h5py'`. The reference also depends on absent `numpy` and imports an external geometry module. Conversion, visualization, curation and aggregation remain unverified.
+
+## 2026-11-30 geometry evidence
+
+- `python -m unittest discover -s tests -p test_geometry.py -v` initially failed to import the absent geometry module. After implementation, `python -m unittest discover -s tests -v` passed all 15 tests, including six analytic and invalid-input geometry tests. The independent numeric oracles include a 7 m range for the point `(2, 3, 6)` and known points on a `Z=12` plane in a non-square crop.
+- `python -O -m unittest discover -s tests -p test_geometry.py -v` passed six tests with runtime validation active. `python -I -S` imported the geometry module from the explicit repository path and returned `(0.0, 0.0, 1.0)` at the principal point without third-party packages. A temporary copy of the tests detected all three reviewed mutations to pixel-center, depth and crop equations via assertion failures.
+- Executed a binary `h5dump` read of both NYU depth arrays at HDF5 starts `{0,724,1448},41,45`, stride `1,100,75` and count `1,6,6`. Compared 108 locations using standard-library float unpacking. Filled values were all finite and positive. Thirteen zero raw values had positive filled depth. Of 95 finite positive raw entries, 51 differed from their filled values by more than 1 mm and four by more than 1 cm. This is a three-frame spot check of stored values. NYU metric geometry, reprojection alignment and conversion did not run.
+- Inspected toolbox source using the public mirror after the web reader could not unpack the official ZIP and the shell could not resolve the source host. Local RGB calibration values matched the reference script. The exact labeled MATLAB preparation path remains unverified. See the [NYU evidence and interpretation](../docs/datasets/nyu-depth-v2.md).
+- `git diff --check` and separate whitespace checks for all five untracked files passed. Staging the verified geometry files failed because the `.git` mount is read-only.
+
+## 2026-11-30 resize calibration evidence
+
+- Baseline `python -m unittest discover -s tests -v` passed the 15 recovered tests. The new resize tests initially failed because the method was absent. The first implementation then failed the boundary precision regression with `0.0` instead of `-0.5` at a `10**17` axis ratio.
+- Final `python -m unittest discover -s tests -v` passed 20 tests, and `python -O -m unittest discover -s tests -p test_geometry.py -v` passed all 11 geometry tests. The analytic fixture reconstructed `(2, 3, 6)` at a 7 m range after a crop and independently scaled horizontal and vertical axes. Tests also checked ray correspondence at fractional positions, singleton targets, unchanged axes and invalid shapes or extreme arithmetic.
+- The [human evaluation example](USER_REVIEW.md) printed `7.000 m` and `(2.0, 3.0, 6.0)`. An isolated `python -I -S` import with the repository on `sys.path` also resized a `(6, 8)` grid to `(3, 16)` and returned the expected calibration `(16.0, 3.0, 7.5, 1.0)`. Temporary mutations omitting the half-pixel shift, swapping axis scales and rounding the principal point each triggered a test assertion failure.
+- Read `/images` at `0,0,41,45` with count `1,3,1,1` and `/depths` and `/rawDepths` at `0,41,45` with count `1,1,1` using `h5dump -d … -s … -c …` on the configured NYU labeled file. All three hyperslabs were readable. This was a storage check. No real-data resize, alignment or conversion ran, and there were no dataset writes.
+- `git diff --check` and whitespace checks for all five untracked files passed. `findmnt -T .git -n -o OPTIONS` confirmed the read-only mount. The verified files remain in the worktree.
 
 ## Evidence record template
 - Date, commit or diff, scope and environment:
