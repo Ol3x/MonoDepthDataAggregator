@@ -1,5 +1,11 @@
 # Persistent development log
 
+## Camera-facing point cloud — 2026-11-30
+
+Both preview layouts now open the cloud looking along camera +Z, with +X
+right and +Y down. Rotation and linked pixel probing were verified on a
+published Hypersim frame.
+
 ## Scalable desktop font installed — 2026-11-30
 
 - Installed Tk with Xft after access to the named environment was granted.

@@ -317,7 +317,9 @@ the inherited choice. Edits save immediately to the project file and
 are available to terminal listing and manifest export.
 
 Select a frame to view RGB, Euclidean range in meters and the reconstructed
-point cloud. Missing geometry appears dark in the range map. Click a pixel
+point cloud. The cloud opens facing forward along the camera axis, with
+the same up and right directions as RGB. Missing geometry appears dark in
+the range map. Click a pixel
 in either image to probe it, press Escape to clear the probe and drag the
 cloud to rotate it. If a frame goes missing or becomes unreadable, its
 preview displays an error and you can choose another frame.

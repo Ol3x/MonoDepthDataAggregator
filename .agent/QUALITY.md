@@ -1,5 +1,12 @@
 # Quality and verification ledger
 
+## Camera-facing point cloud — 2026-11-30
+
+All 74 tests passed with desktop checks enabled. The projection regression
+checks screen direction and relative depth in both layouts. The live Tk run
+checked rotation and the linked probe. The head-on screenshot shows the Z
+ticks overlapping because the axis points into the view.
+
 ## Scalable desktop font verification — 2026-11-30
 
 - Installed Tk 8.6.13 Xft in the existing named Micromamba environment.

@@ -5,11 +5,35 @@ import numpy as np
 from matplotlib.backend_bases import KeyEvent, MouseEvent
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
+from mpl_toolkits.mplot3d.proj3d import proj_transform
 
-from ds_utils.preview import sample_figure
+from ds_utils.preview import draw_sample, sample_figure
 
 
 class PreviewTests(unittest.TestCase):
+    def test_cloud_opens_with_camera_axes_aligned_to_screen(self):
+        for stacked in (False, True):
+            with self.subTest(stacked=stacked):
+                figure = Figure()
+                draw_sample(
+                    figure,
+                    rgb=np.zeros((1, 1, 3), dtype=np.float32),
+                    range_m=np.ones((1, 1), dtype=np.float32),
+                    rays=np.array([[[0, 0, 1]]], dtype=np.float32),
+                    geometry_valid=np.ones((1, 1), dtype=bool),
+                    stacked=stacked,
+                )
+                cloud = figure.axes[2]
+                center = np.array([np.mean(limits) for limits in
+                                   (cloud.get_xlim(), cloud.get_ylim(), cloud.get_zlim())])
+                points = np.vstack([center, center + 0.01 * np.eye(3)])
+                x, y, z = proj_transform(*points.T, cloud.get_proj())
+                self.assertGreater(x[1], x[0])
+                self.assertLess(y[2], y[0])
+                self.assertGreater(z[3], z[0])
+                np.testing.assert_allclose(x[2:], x[0], atol=1e-12)
+                np.testing.assert_allclose(y[[1, 3]], y[0], atol=1e-12)
+
     def test_pixel_probe_links_images_and_signed_camera_space(self):
         figure = Figure(figsize=(13, 5), layout="constrained")
         canvas = FigureCanvasAgg(figure)

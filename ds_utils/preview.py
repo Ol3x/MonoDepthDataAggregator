@@ -43,7 +43,10 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
         image_slot, depth_slot, cloud_slot = grid[0, 0], grid[0, 1], grid[0, 2]
     image = figure.add_subplot(image_slot)
     depth = figure.add_subplot(depth_slot, sharex=image, sharey=image)
-    cloud = figure.add_subplot(cloud_slot, projection="3d", computed_zorder=False)
+    # Look along +Z with +X right and +Y down in the initial view.
+    cloud = figure.add_subplot(
+        cloud_slot, projection="3d", elev=-90, azim=-90, computed_zorder=False,
+    )
     image.imshow(rgb, interpolation="nearest")
     image.set_title("RGB")
     depth.set_facecolor("0.2")

@@ -1,5 +1,12 @@
 # Human Evaluation and Feedback
 
+## Camera-facing point cloud — 2026-11-30
+
+Reopen the viewer with your existing project and choose a frame. The point
+cloud should open upright, facing in the same direction as the RGB image.
+Drag to see the depth from another angle. The Z ticks can overlap in the
+head-on view.
+
 ## Increase desktop text size — 2026-11-30
 
 The scalable Tk build is installed in the project environment. Close and
