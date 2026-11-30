@@ -170,6 +170,8 @@ Use Mamba for Python environment and dependency management. Do not install Conda
 - Never modify the user's existing environments or system Python.
 - Keep dependency specifications consistent and avoid unnecessary dependencies.
 
+Resolve the sandbox permission issues preventing persistent Mamba environment creation. You are responsible for creating, configuring and maintaining the environment. Do not use temporary environments as a workaround.
+
 If Mamba is unavailable or sandbox permissions prevent environment creation or package installation, report the blocker in `.agent/USER_REVIEW.md`. Do not bypass sandbox restrictions.
 
 ## Camera coordinate convention
