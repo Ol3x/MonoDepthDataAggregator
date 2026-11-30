@@ -77,24 +77,28 @@ class _CurationWindow:
         body_font = font.nametofont("TkDefaultFont", root=root)
         style = ttk.Style(root)
         style.theme_use("clam")
-        style.configure(".", background="#24272e", foreground="#e1e4e8")
-        style.configure("TFrame", background="#24272e")
-        style.configure("TLabel", background="#24272e", foreground="#e1e4e8")
-        style.configure("TButton", background="#383d47", foreground="#f0f2f5", padding=6)
-        style.map("TButton", background=[("active", "#4a5260")])
+        style.configure(".", background="#171b22", foreground="#e8edf3")
+        style.configure("TFrame", background="#171b22")
+        style.configure("TLabel", background="#171b22", foreground="#e8edf3")
+        style.configure("TButton", background="#283440", foreground="#f3f7fa", padding=(12, 8))
+        style.map("TButton", background=[("active", "#385160")], foreground=[("disabled", "#77818c")])
+        style.configure("Include.TButton", background="#176a64", foreground="#f2fffd")
+        style.map("Include.TButton", background=[("active", "#21877d")])
+        style.configure("Exclude.TButton", background="#57363e", foreground="#fff2f3")
+        style.map("Exclude.TButton", background=[("active", "#75424d")])
         style.configure(
-            "Treeview", background="#1d2026", fieldbackground="#1d2026",
-            foreground="#e1e4e8", rowheight=body_font.metrics("linespace") + 8,
+            "Treeview", background="#1d242d", fieldbackground="#1d242d",
+            foreground="#dce4eb", rowheight=body_font.metrics("linespace") + 12,
         )
-        style.configure("Treeview.Heading", background="#30353e", foreground="#f0f2f5")
+        style.configure("Treeview.Heading", background="#222b35", foreground="#aebdc9", padding=(8, 9))
         style.configure(
-            "TScrollbar", background="#3a404a", troughcolor="#1d2026",
-            bordercolor="#24272e", arrowcolor="#d4d8de",
+            "TScrollbar", background="#34414d", troughcolor="#1d242d",
+            bordercolor="#171b22", arrowcolor="#aebdc9",
         )
-        style.map("TScrollbar", background=[("active", "#505865")])
-        style.configure("Horizontal.TScrollbar", background="#3a404a", troughcolor="#1d2026")
-        style.configure("Vertical.TScrollbar", background="#3a404a", troughcolor="#1d2026")
-        style.map("Treeview", background=[("selected", "#405d78")], foreground=[("selected", "#ffffff")])
+        style.map("TScrollbar", background=[("active", "#4c6474")])
+        style.configure("Horizontal.TScrollbar", background="#34414d", troughcolor="#1d242d")
+        style.configure("Vertical.TScrollbar", background="#34414d", troughcolor="#1d242d")
+        style.map("Treeview", background=[("selected", "#245c62")], foreground=[("selected", "#f5ffff")])
         panes = ttk.Panedwindow(root, orient="horizontal")
         panes.pack(fill="both", expand=True)
         sidebar = ttk.Frame(panes, padding=8)
@@ -105,13 +109,18 @@ class _CurationWindow:
         controls = ttk.Frame(sidebar)
         controls.pack(side="bottom", fill="x", pady=(8, 0))
         self.rule_label = ttk.Label(controls)
-        self.rule_label.grid(row=0, column=0, columnspan=3, sticky="w")
+        self.rule_label.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        controls.columnconfigure((0, 1, 2), weight=1)
         self.buttons = []
         for column, (label, value) in enumerate([
             ("Include", True), ("Exclude", False), ("Clear rule", None),
         ]):
             button = ttk.Button(controls, text=label, command=lambda value=value: self._edit(value))
-            button.grid(row=1, column=column, sticky="w")
+            if label == "Include":
+                button.configure(style="Include.TButton")
+            elif label == "Exclude":
+                button.configure(style="Exclude.TButton")
+            button.grid(row=1, column=column, sticky="ew", padx=(0, 6))
             self.buttons.append(button)
 
         listing = ttk.Frame(sidebar)
@@ -134,16 +143,16 @@ class _CurationWindow:
         self.notice = ttk.Label(viewer, justify="left")
         self.notice.pack(side="bottom", fill="x")
         viewer.bind("<Configure>", self._wrap_labels)
-        self.figure = Figure(layout="constrained", facecolor="#24272e")
+        self.figure = Figure(layout="constrained", facecolor="#171b22")
         self.canvas = FigureCanvasTkAgg(self.figure, master=viewer)
-        self.canvas.get_tk_widget().configure(background="#24272e", highlightthickness=0)
+        self.canvas.get_tk_widget().configure(background="#171b22", highlightthickness=0)
         self.toolbar = NavigationToolbar2Tk(self.canvas, viewer, pack_toolbar=False)
-        self.toolbar.configure(background="#24272e")
+        self.toolbar.configure(background="#171b22")
         for child in self.toolbar.winfo_children():
             if isinstance(child, tk.Frame):
-                child.configure(background="#24272e")
+                child.configure(background="#171b22")
             elif isinstance(child, tk.Button):
-                child.configure(background="#383d47", activebackground="#505865")
+                child.configure(background="#283440", activebackground="#385160", foreground="#e8edf3")
         self.toolbar.pack(side="bottom", fill="x")
         self.canvas.mpl_connect("key_press_event", key_press_handler)
         self.canvas.mpl_connect("button_press_event", self._open_gallery_sample)
@@ -266,11 +275,11 @@ class _CurationWindow:
             )
             for axis in axes:
                 axis._mdda_sample = sample
-                axis.set_facecolor("#24272e")
+                axis.set_facecolor("#202833")
                 axis.title.set_color("#e1e4e8")
                 axis.set_axis_off()
-            axes[0].set_title("Loading preview…", color="#e1e4e8", fontsize=9)
-            axes[1].set_title("Range (m)", color="#e1e4e8", fontsize=9)
+            axes[0].set_title("Loading preview…", color="#dce6ee", fontsize=9)
+            axes[1].set_title("Range (m)", color="#dce6ee", fontsize=9)
             self.gallery_axes[sample] = axes
             self.gallery_pending.add(sample)
             self.gallery_executor.submit(self._load_gallery_sample, generation, index, sample)
@@ -307,7 +316,7 @@ class _CurationWindow:
                 rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)
                 continue
             rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
-            rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#e1e4e8", fontsize=9)
+            rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#dce6ee", fontsize=9)
             depth_axis.imshow(
                 depth_to_viz(arrays["range_m"], arrays["geometry_valid"]),
                 interpolation="nearest",
