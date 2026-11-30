@@ -99,7 +99,8 @@ class _CurationWindow:
         style.configure("TLabel", background="#171b22", foreground="#e8edf3")
         style.configure(
             "TCheckbutton", background="#171b22", foreground="#f1f5f8",
-            font=tree_font, padding=5,
+            font=tree_font, padding=5, indicatorsize=max(32, tree_font.metrics("linespace")),
+            indicatormargin=(2, 0, 10, 0),
         )
         style.map("TCheckbutton", background=[("active", "#171b22")], foreground=[("active", "#ffffff")])
         style.configure(
