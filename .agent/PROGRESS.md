@@ -1,5 +1,13 @@
 # Persistent development log
 
+## 2026-12-01 — WMGStereo full-release partial processing and throughput audit
+
+- Resumed the supported WMGStereo adapter against the configured raw release after confirming the raw and `std` paths share the mounted `/dev/sda1` volume, which reports as rotational and read-write. Storage preflight passed with about 10.9 TB free and a 5 TB reserve.
+- Processed 7,666 of 163,396 WMGStereo frames (all currently from `Flying`), with zero conversion failures. The catalog has 7,666 regular archives and no missing files after recovering the one archive reservation left by clean interruption. They occupy 204,940,256,780 bytes; 155,730 source frames remain. The output volume had about 9.8 TB free after this pass. `python -m standardize` resumes these archives by identity.
+- Reopened three archives from the newly processed range (ordinals 0, 3,832 and 7,664), validated their canonical arrays, freshly converted their raw sources, and matched RGB, metric range, rays and validity masks exactly. The archive recovered after interruption was also reopened and its arrays validated. Earlier source reprojection evidence for 300 WMGStereo frames across Flying, Indoor and Nature remains the basis for scientific generalization; the new saved subset so far covers Flying only.
+- Re-measured throughput: approximately 3 samples/s, with 26.7 MB per uncompressed archive. Raw reads and output writes use the same rotational disk, and sampled block counters showed write-dominated I/O. A representative conversion took 0.105 s; serialization to temporary storage took 0.014 s. Lossless DEFLATE level 1 produced 12.8 MB in 0.247 s on a representative archive, versus 0.478 s for level 6. This suggests a possible modest gain from a format-policy change, but no format or code changes were made; the current contract specifies uncompressed NPZ. A 2x speedup is not established.
+- The general `standardize` pass was interrupted at 6,500 Hypersim candidates to prioritize this bounded WMGStereo continuation. The Hypersim catalog currently has 6,117 readable archives from 73,403 candidates and one pre-existing catalog row without a file; that stale row is not counted as a processed sample. Its earlier interrupted pass reported 442 failures in the first 6,500 candidates. See the current KPI snapshot and resume with `python -m standardize`.
+
 ## 2026-12-01 — Large-catalog curation startup
 
 - Replaced GUI startup's recursive archive scan and all-sample Treeview build with a paged SQLite hierarchy browser. Sample and scene previews now request bounded sample pages.
@@ -14,10 +22,11 @@
   and 99 Hypersim (97 sequence frames plus two inferred-ray frames).
 - **Fully processed releases:** 2 (NYU labeled, 1,449/1,449; iBims-1 core,
   100/100). This does not claim that broader iBims-1 releases are complete.
-- **Partial processing:** Hypersim has 6,088 published samples from 73,403
-  color-frame candidates; the stopped standardizer had traversed 6,500 when
-  checked. WMGStereo currently has no standardized outputs (163,396 raw frames
-  available). The configured output volume has about 10 TB free.
+- **Partial processing:** Hypersim has 6,117 readable archives from 73,403
+  color-frame candidates. Its interrupted pass had traversed 6,500 candidates,
+  with 442 failures and one stale catalog row lacking a file. WMGStereo has
+  7,666 readable archives, all in Flying, from 163,396 source frames; 155,730
+  remain. The configured output volume has about 9.8 TB free.
 - HAMMER and DIODE adapters remain scientifically gated; RDR2 raw is absent;
   structured3D and irs remain unconfigured. See QUALITY.md for evidence and
   uncertainties.
