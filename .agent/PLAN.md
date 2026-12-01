@@ -1,5 +1,32 @@
 # Living development plan
 
+## Standard catalog layout correction — 2026-12-01
+
+Physical catalogs now use at most 64 numbered children (`00`–`63`) at each
+of the first three directory levels and at most 64 NPZ files per fourth-level
+leaf. All 5,965 current NPZ samples were relocated with same-filesystem
+renames and the metadata catalog verified. Legacy ZIP count is zero. Keep
+future writers, browse validation and documentation aligned with this rule.
+
+## Verified coverage — 2026-12-01
+
+The current iBims-1 catalog contains 100 samples. The user cleared the other
+standardized outputs; Hypersim, WMGStereo and NYU std roots are now absent.
+The new three-command workflow resumes these four validated adapters. A full
+WMGStereo conversion (163,396 frames) and Hypersim conversion (73,403
+discovered color frames) have not been started. HAMMER and DIODE remain
+scientifically blocked, and RDR2 raw is absent. Do not report all-dataset
+completion until these states are resolved. NYU's 10 m clamp, scene-name
+mismatch, absolute accuracy, license and split mapping remain explicit
+uncertainties. See QUALITY.md for evidence.
+
+Hypersim now has 97 source-verified samples from one scene and camera. HAMMER's
+local MoGe subset is documented but remains gated because its physical depth
+units, depth convention and calibration lineage are not proven by the retained
+files. WMGStereo has a geometrically checked adapter and covers all three
+categories; its full-release pass is in progress. See the respective dataset
+notes and persistent progress log.
+
 ## DIODE field of view — 2026-12-01
 
 Verified the local note against the authors’ devkit and compared its field of view with an independent room-corner estimate. The narrower estimate transferred to two further validation scans. Keep metric publication gated on release calibration and absolute units. A source generator, a release-linked metric reference or a known physical distance could advance these gates. Further same-center RGB comparisons alone cannot establish scale. [Evidence](../docs/datasets/diode.md#checking-the-published-fields-of-view)
@@ -26,15 +53,15 @@ Source-package checks now include current dataset notes, diagnostics and adapter
 
 ## iBims-1 plane audit — 2026-11-30
 
-Completed the iBims-1 core-wide plane check. Outstanding geometry work includes the DIODE independent registration and NYUv2 depth frame.
+Completed the iBims-1 core-wide plane check. The current scientific gate is DIODE calibration/scale; its sampled RGB and depth diagnostics are documented above.
 
 ## iBims-1 and real mixed aggregation — 2026-11-30
 
-First real two-dataset mixture verified. Extend independent geometry checks to more iBims-1 samples and preserve separate annotation layers where the schema supports them.
+An iBims-1/Hypersim mixture was verified. NYU now also passes real frozen-manifest reading and project-specific crop/coverage processing. Separate annotation layers remain outside the spatial sample schema.
 
 ## Project processing recipes — 2026-11-30
 
-Aggregation recipes now cover native-grid crops and a post-crop coverage threshold. Validate a real multi-dataset mixture when another adapter passes its geometry gate.
+Aggregation recipes cover native-grid crops and a post-crop coverage threshold. A local NYU sample passed a frozen selection, manifest read and project crop/coverage filter.
 
 ## Reading frozen mixtures — 2026-11-30
 
@@ -52,28 +79,26 @@ Resolve the DIODE calibration discrepancy with independent RGB correspondences b
 
 Gallery rendering is now bounded to three samples. Initial measurements for the real three-archive catalog and a synthetic 10,000-row hierarchy are in QUALITY.md. Measure archive enumeration on a larger real catalog before introducing an index.
 
-Status as of 2026-11-30. The baseline repository and configured storage were inspected. See QUALITY.md for executed checks and PROGRESS.md for the resume checkpoint.
+Status as of 2026-12-01. The baseline repository and configured storage were inspected. See QUALITY.md for executed checks and PROGRESS.md for the resume checkpoint.
 
 | Priority | Task | Exit evidence | Status |
 |---|---|---|---|
 | P0 | Repository and environment audit | Inventory modules, imports, existing scripts, tests, packaging, licenses, available data and workflows; preserve user changes | Initial audit recorded |
-| P0 | Establish baseline | Reproducible test command, synthetic fixtures, baseline results and clean-install path; record failures | Clean Micromamba install and synthetic tests verified for scalar geometry and spatial arrays. Conversion baseline pending |
-| P0 | Specify canonical geometry and data contract | Written conventions, source-backed decisions and independent analytic tests | Scalar geometry and v1 spatial array validation synthetic-tested. Metadata validation, calibration correspondence and serialization pending |
-| P0 | Validate NYUv2 reference behavior | Primary-source audit, synthetic HDF5 tests, real-data check if authorized and available | Projection audit and bounded real depth-field comparison complete. Labeled depth frame and pixel origin unresolved |
+| P0 | Establish baseline | Reproducible test command, synthetic fixtures, baseline results and clean-install path; record failures | Clean Micromamba environment, synthetic suite and real-data conversion workflows verified |
+| P0 | Specify canonical geometry and data contract | Written conventions, source-backed decisions and independent analytic tests | Versioned v1 arrays, metadata writer, central rays and archive serialization implemented and exercised on three real adapters |
+| P0 | Validate NYUv2 reference behavior | Source-backed geometry, full-release correspondence, reproducible samples and explicit uncertainty | All 1,449 labeled frames standardized; full-release pixel correspondence and archive-to-source equality verified. Absolute sensor accuracy and official split mapping remain open |
 | P0 | Reliable conversion and indexing | Stable source IDs, hierarchy mapping, crash/retry tests, no input mutation | Hypersim publishes and retries a real explicit frame list. Writer checks the exact archive path after sync. Indexing pending |
 | P0 | First real frame | Convert, verify, publish and inspect one local frame | Complete for Hypersim `ai_001_001/cam_00/0`. Verified on disk and in TkAgg |
-| P1 | First complete vertical slice | Convert fixture, visualize, select, aggregate, reproduce manifest | Conversion, preview, project selection and manifest verification exercised on one local frame |
-| P1 | Interactive curation | Executed UI tests, independent project isolation, hierarchy and selection semantics | Tk hierarchy, selection, preview and manifest export verified on three Hypersim frames. Larger catalogs unmeasured |
+| P1 | First complete vertical slice | Convert fixture, visualize, select, aggregate, reproduce manifest | Real NYU sample preview, exact project selection, frozen manifest read and project crop/coverage filter verified |
+| P1 | Interactive curation | Executed UI tests, independent project isolation, hierarchy and selection semantics | Tk behavior verified on Hypersim samples. NYU's 1,449-entry hierarchy is available; desktop tests skipped without a display |
 | P1 | Audit remaining existing adapters | Per-dataset evidence and validation status | Pending |
-| P1 | Public documentation and CI | Clean environment install, examples, documented limitations and passing checks | Pending |
+| P1 | Public documentation and CI | Clean environment install, examples, documented limitations and passing checks | NYU adapter is packaged and documented; 100 tests pass, two desktop checks skipped. CI and online environment resolution remain open |
 | P2 | Measure and improve scaling | Reproducible benchmarks and justified improvements | Pending |
 
-## Initial NYUv2 investigation leads (not confirmed defects)
-- Verify HDF5 axis ordering, RGB normalization, depth units, official calibration values, crop convention and meaning of rawDepths versus depths. Confirm the helper functions' ray and point definitions.
-- Test off-axis Z-to-range conversion independently and verify cropped rays correspond to the same original pixels as depth, RGB and validity masks.
-- Investigate whether separate output-file and processed-log writes can become inconsistent on interruption; test recovery. Check index-capacity exhaustion at the final write and ensure a committed sample cannot be reported as failed.
-- Check whether failed samples are permanently skipped, whether the next-index scan tolerates partial/corrupt directories, and whether source identifiers preserve original hierarchy when relevant metadata is available.
-- Check import dependencies outside the repository and whether an external projective_geometry module prevents standalone installation.
+## NYU remaining questions
+- The local projection audit validates alignment and calibration correspondence, not Kinect absolute accuracy. Determine whether independent sensor characterization is available before using NYU for accuracy-sensitive comparisons.
+- Preserve the observed-versus-interpolated uncertainty in `rawDepths`; the labeled `scenes` field disagrees with source filename hierarchy for 250 frames.
+- Do not infer the official train/test split, legacy crop intent, or license terms until authoritative evidence is available.
 
 ## Sample resolution
 
@@ -82,11 +107,12 @@ Do not resize sample arrays. Display-only scaling is deferred for consideration
 in a later visualization milestone.
 
 ## Active iteration
-The [Hypersim workflow](../README.md#convert-and-inspect-one-hypersim-frame)
-now publishes, reopens and previews one real frame on the configured volume.
-The preview supports a linked pixel probe. In-memory validation also covers
-one lens-shift frame and one frame with calibrated directions at unrendered
-pixels. NYU output remains gated on the labeled depth convention.
+The [NYU workflow](../README.md#convert-nyu-depth-v2-labeled-frames) now
+publishes all 1,449 labeled frames using `rawDepths` and calibrated conversion
+from depth-camera Z to RGB-camera-centered Euclidean range. All saved arrays
+and provenance matched fresh source conversion. iBims-1 has 100 published core
+samples and Hypersim has three. DIODE remains a diagnostic target; metric
+publication needs source-backed calibration and absolute units.
 
 The terminal browser now lists published archives by stored release,
 scene and camera and opens an exact source ID in the preview. Independent project files drive terminal selection and deterministic manifests.
@@ -100,4 +126,4 @@ one scene and camera. The configured catalog now contains frames 0–2 of
 the released geometry, and reused on an identical retry. The desktop curation check used this three-frame catalog.
 
 ## Blockers / decisions
-Fresh Micromamba environments used cached conda-forge packages and NumPy wheels. Online dependency resolution remains unverified here. The preflight requires Linux procfs and caller-confirmed mount identity. It reports a snapshot. Live mount changes, quota and write failures must be handled by the writer. The NYU reference script requires h5py and an external projective geometry helper. The toolbox projects points into the RGB frame while storing depth-camera scalar values, and the labeled file's exact preparation path remains open. The toolbox also uses different pixel origins in its back-projection and rectification routines. Inspect independent labeled-release evidence before connecting a metric NYU writer. Legacy writers still reference the former `data_processing` namespace and configuration names. See USER_REVIEW.md for storage and environment blockers.
+Fresh Micromamba environments used cached conda-forge packages and NumPy wheels. Online dependency resolution remains unverified here. Storage preflight requires Linux procfs and caller-confirmed mount identity and reports a snapshot; live mount changes, quota and write failures remain writer concerns. NYU's labeled `scenes` values disagree with source filename parents for 250 frames, and no split mapping is inferred. Absolute Kinect accuracy, reuse terms and whether all sub-clamp raw values are unaltered observations remain open. Legacy formatters still reference the former `data_processing` namespace. See USER_REVIEW.md for unresolved RDR2 acquisition and storage information.

@@ -1,13 +1,10 @@
 # MonoDepthDataAggregator
 
-This project is building an open-source workflow for standardizing, inspecting,
-curating and aggregating monocular depth datasets. The installable library
-validates and writes central-camera samples described by the
-[draft sample contract](docs/sample-contract-v1.md). It also includes a
-specialized scalar utility for rectified pinhole cameras. The Hypersim
-workflow below accepts explicit frame numbers. Curation and aggregation are
-still under development. The older formatter and viewer scripts are reference
-material.
+This project provides a workflow for standardizing, inspecting, curating and
+aggregating monocular depth datasets. The installable library validates and
+writes central-camera samples described by the [current sample
+contract](docs/sample-contract-v2.md). The common user workflow has three
+commands.
 
 ## Install and test
 
@@ -22,6 +19,46 @@ mamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v
 
 If your installation provides Micromamba, replace `mamba env create` with
 `micromamba create` and `mamba run` with `micromamba run`.
+
+## The three project commands
+
+After configuring absolute `raw`, `std` and `std_viz` paths in the local
+`config_local.py`, run these from the checkout with the project environment
+active:
+
+```bash
+python -m standardize
+python -m wipe
+python -m curate
+```
+
+`standardize` discovers the configured supported releases, skips samples
+already present in the sample catalog, and resumes at unfinished sources.
+Each sample is published atomically, so rerunning after interruption reuses
+completed samples. It currently supports the full configured Hypersim,
+WMGStereo, NYU Depth V2 labeled and iBims-1 core releases. It reports an
+incomplete exit status for missing raw paths or configured datasets without a
+validated adapter. HAMMER still lacks independently established metric depth
+semantics/calibration, DIODE lacks a publication-ready geometry calibration,
+and the configured RDR2 raw path is currently absent; the command will not
+invent conversions for those datasets. Hypersim frames that need the authors'
+camera parameter CSV require that CSV beside the raw release or under its
+`contrib/mikeroberts3000` directory.
+
+`wipe` removes everything inside each configured standardized `std` folder,
+including the sample catalog. It preserves raw datasets and visualization
+folders. It verifies the configured output volumes and raw/output separation
+before deleting. Run it only when you intend to discard all standardized
+samples. Then run `python -m standardize` to rebuild from the beginning.
+
+`curate` opens the desktop curation and visualization GUI for all configured
+standardized datasets. It stores selection rules in the local
+`projects/curation.json` file. The desktop needs Tk, Matplotlib and OpenGL,
+provided by `environment.yml`.
+
+The commands work in an activated environment or through, for example,
+`mamba run -n monodepth-data-aggregator python -m standardize` (replace
+`standardize` with `wipe` or `curate` for the other commands).
 
 The environment installs NumPy for sample validation. The tests need no
 dataset or local configuration. The packaging test builds archives in a
@@ -131,7 +168,7 @@ PY
 ```
 
 Replacing `np.nan` with `0` raises a `ValueError` for `range_m`. See the
-[array validation contract](docs/sample-contract-v1.md#array-validation)
+[array validation rules](docs/sample-contract-v2.md#canonical-arrays)
 for supported fields and the scope of the checks.
 
 ## Write and inspect a synthetic sample on Linux
@@ -147,8 +184,6 @@ import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
-
 import numpy as np
 
 from ds_utils.writer import write_sample
@@ -179,20 +214,70 @@ with TemporaryDirectory() as work:
         geometry_valid=np.array([[True, True, False]]),
     )
     path = write_sample(**options)
-    reused = write_sample(**options) == path and list(std.iterdir()) == [path]
-    print("Retry reused the archive:", reused)
-    with ZipFile(path) as archive:
-        print("Source:", json.loads(archive.read("metadata.json"))["source_path"])
-        with archive.open("range_m.npy") as ranges, archive.open("rays.npy") as rays:
-            points = np.load(ranges, allow_pickle=False)[..., None] * np.load(rays, allow_pickle=False)
-            print("Camera-space points (m):", points)
+    reused = write_sample(**options) == path and path.suffix == ".npz"
+    print("Retry reused the NPZ sample:", reused)
+    with np.load(path, allow_pickle=False) as sample:
+        metadata = json.loads(sample["metadata"].item())
+        print("Source:", metadata["source_path"])
+        points = sample["range_m"][..., None] * sample["rays"]
+        print("Camera-space points (m):", points)
 PY
 ```
 
 Expect `True`, `fixture.txt` and three reconstructed points, `[3, 0, -4]`,
 `[0, 2, 0]` and `[nan, nan, nan]`. The temporary volume must support Linux
 anonymous files (`O_TMPFILE`), hard links and directory sync. See the
-[archive format and retry behavior](docs/sample-contract-v1.md#draft-archive).
+[NPZ format and four-level sharding](docs/sample-contract-v2.md#four-level-catalog-sharding).
+
+## Migrate existing standardized samples
+
+Existing flat v1 ZIP samples can be migrated without rereading raw data. The
+migrator verifies each legacy ZIP, writes a v2 `.npz` file into the four-level
+tree, reopens it and compares every array and metadata field. It keeps the old
+ZIPs unless `--delete-legacy` is supplied. After confirming the configured
+`std` mount values, run:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.migrate_samples \
+    --expected-mount "$target" --expected-source "$source" \
+    --expected-mount-root "$fsroot" --delete-legacy
+```
+
+The legacy files are removed only after all matching NPZ samples verify in the
+browser catalog. If the process is interrupted, rerunning the command safely
+reuses byte-identical NPZ samples and continues the migration.
+
+## Convert NYU Depth V2 labeled frames
+
+Install the optional HDF5 reader if the project environment does not already
+include it:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m pip install --no-build-isolation --no-deps '.[nyu]'
+```
+
+The adapter reads only the manually acquired `nyu_depth_v2_labeled.mat` under
+the configured `NYU-Depth-V2.raw` directory. Begin with a read-only check of the
+entire 1,449-frame labeled release:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.nyu --all --check-only
+```
+
+For publication, confirm the configured `std` destination is on the intended
+writable volume and has enough free space. Then pass the independently
+confirmed mount values:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.nyu --all --expected-mount "$target" --expected-source "$source" --expected-mount-root "$fsroot"
+```
+
+The converter preserves the full source grid and file hierarchy, uses the
+unfilled `rawDepths` field, corrects depth-camera axial measurements for the
+RGB-camera baseline, and marks the source observation mask. It excludes zero,
+non-finite and source-clamped 10 m values. A failed batch can be rerun: the
+writer reuses identical archives and reports content conflicts without
+replacing them. See the [release-specific geometry evidence and limitations](docs/datasets/nyu-depth-v2.md).
 
 ## Local dataset paths
 
@@ -244,9 +329,9 @@ paths for Linux bind mounts that report the same device.
 
 The result describes the current mount namespace and free space. Device names
 can change between boots. Confirm the source against the intended volume before
-using it. The draft writer holds the verified directory open and checks mounts
-at the exact archive path. Other nested mounts can coexist with a flat archive
-write. Run the legacy scripts only as reference material.
+using it. The writer holds verified directory handles open, creates the four
+shard levels without following symlinks, and rejects nested mounts under the
+standardized dataset root. Run the legacy scripts only as reference material.
 
 ## Curate and visualize all standardized datasets
 
@@ -254,11 +339,11 @@ From the repository checkout, launch the desktop curation and visualization
 application with one command:
 
 ```bash
-micromamba run -n monodepth-data-aggregator python -m mdda
+micromamba run -n monodepth-data-aggregator python -m curate
 ```
 
 With the `monodepth-data-aggregator` environment already activated, the same
-command is `python -m mdda`. It reads the local `config_local.py`, scans every
+command is `python -m curate`. It reads the local `config_local.py`, scans every
 configured dataset's `std` folder, and opens all published samples in one GUI.
 Missing `std` folders are skipped. It stores the persistent selection project
 at `projects/curation.json`, which is local and ignored by version control. The
@@ -283,7 +368,7 @@ facing forward along the camera axis, and uses +X right and +Y down. Drag to
 rotate and inspect the point cloud.
 
 The tree contains every published sample across datasets. Project rules remain
-scoped to their dataset. Reopen `mdda` to pick up newly published frames or
+scoped to their dataset. Reopen `curate` to pick up newly published frames or
 project edits made in another session.
 
 On Linux, if the desktop text remains tiny, install the Xft build of Tk in
@@ -379,4 +464,4 @@ corresponds to the crop's source origin. When present, the returned pinhole
 principal point is expressed on the cropped grid. The source archive and its
 dataset preprocessing record remain available through the embedded manifest.
 
-The [iBims-1 core raw adapter](docs/datasets/ibims-1.md) supports single-image conversion and has been checked against released floor and wall planes. Pass both `hypersim` and `iBims-1` to the manifest exporter to build a mixed selection.
+The [iBims-1 core raw adapter](docs/datasets/ibims-1.md) supports single-image conversion and has been checked against released floor and wall planes. The [NYU Depth V2 labeled adapter](docs/datasets/nyu-depth-v2.md) supports the full labeled release with RGB-camera-centered geometry. Pass `hypersim`, `iBims-1` and `NYU-Depth-V2` to the manifest exporter to build a mixed selection.

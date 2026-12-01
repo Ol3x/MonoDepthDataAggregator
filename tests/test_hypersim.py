@@ -1,19 +1,18 @@
 from contextlib import redirect_stderr, redirect_stdout
 from importlib.util import find_spec
 from io import StringIO
-import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from zipfile import ZipFile
 
 import numpy as np
 
 from ds_utils.hypersim import _standardize, main
 from ds_utils.preview import read_preview_arrays
+from ds_utils.sample_io import open_sample, read_metadata
 from ds_utils.storage import _mount_for_fd, _open_directory, _read_mounts
 
 
@@ -170,19 +169,19 @@ class HypersimBatchTest(unittest.TestCase):
         self.assertNotIn("frame.0000", stdout)
         self.assertIn("ai_001_001/cam_00/0001", stderr)
         self.assertIn("frame.0001.depth_meters.hdf5", stderr)
-        (earlier,) = self.std.glob("*.zip")
+        (earlier,) = self.std.rglob("*.npz")
         before = earlier.stat()
 
         self.write_frame(1)
         self.run_cli("2", "1", "0", *self.publish)
         after = earlier.stat()
         self.assertEqual((before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns))
-        archives = sorted(self.std.iterdir())
+        archives = sorted(self.std.rglob("*.npz"))
         self.assertEqual(len(archives), 3)
         frames = []
         for path in archives:
-            with ZipFile(path) as archive:
-                metadata = json.loads(archive.read("metadata.json"))
+            with open_sample(path) as archive:
+                metadata = read_metadata(archive)
             self.assertEqual(metadata["hierarchy"], ["ai_001_001", "cam_00"])
             self.assertEqual(metadata["source_path"], metadata["source_id"])
             frame = int(Path(metadata["source_id"]).name.split(".")[1])

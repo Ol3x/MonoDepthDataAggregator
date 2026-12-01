@@ -5,8 +5,6 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 from unittest.mock import patch
-from zipfile import ZipFile
-
 import numpy as np
 
 from ds_utils import browse
@@ -91,7 +89,7 @@ class DesktopCurationTests(unittest.TestCase):
             self.assertEqual(len(window.figure.axes), 5)
             choose(corrupt)
             wait_for(lambda: bool(window.preview_error.cget("text")))
-            self.assertIn("rgb.npy", window.preview_error.cget("text"))
+            self.assertIn("missing", window.preview_error.cget("text"))
             click_include(corrupt)
             self.assertEqual(tree.set(corrupt, "included"), "No")
             self.assertTrue(window.preview_error.winfo_ismapped())
@@ -145,19 +143,17 @@ class DesktopCurationTests(unittest.TestCase):
             "source_path": "test.hdf5", "hierarchy": hierarchy,
             "adapter_version": "1", "preprocessing": {},
         })
-        path = catalog / name
-        with ZipFile(path, "w") as archive:
-            archive.writestr("metadata.json", metadata)
-            if write_arrays:
-                arrays = {
-                    "rgb": np.zeros((2, 2, 3), dtype=np.float32),
-                    "range_m": np.full((2, 2), 7, dtype=np.float32),
-                    "rays": np.tile(np.array([0, 0, -1], dtype=np.float32), (2, 2, 1)),
-                    "geometry_valid": np.full((2, 2), True),
-                }
-                for field, array in arrays.items():
-                    with archive.open(f"{field}.npy", "w") as member:
-                        np.save(member, array, allow_pickle=False)
+        path = catalog / "00" / "00" / "00" / "00" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        arrays = {}
+        if write_arrays:
+            arrays = {
+                "rgb": np.zeros((2, 2, 3), dtype=np.float32),
+                "range_m": np.full((2, 2), 7, dtype=np.float32),
+                "rays": np.tile(np.array([0, 0, -1], dtype=np.float32), (2, 2, 1)),
+                "geometry_valid": np.full((2, 2), True),
+            }
+        np.savez(path, metadata=np.asarray(metadata.decode("ascii")), **arrays)
         return path
 
 

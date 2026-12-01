@@ -81,3 +81,11 @@ world positions and scene scale. Both previews rendered with Agg. The saved
 frame 1 also opened through the sample browser in TkAgg and supported linked
 pixel inspection and cloud rotation. These publication checks cover one
 scene and camera.
+
+On 2026-12-01, the full available `ai_001_001/cam_00` frame sequence was
+audited and 97 frames were published. Every saved metadata record and array
+matched a fresh source conversion exactly. Each frame has 786,432 valid
+pixels. Frames 36 and 61 lack a released `depth_meters` file. Frame 39 was
+excluded because its published range and scaled camera-relative world
+positions differ by up to 2.065 mm (1.94% relative), exceeding the adapter's
+existing tolerance. The catalog now covers one scene and camera only.

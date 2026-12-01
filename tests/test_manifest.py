@@ -4,8 +4,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from zipfile import ZipFile
-
 import numpy as np
 
 from ds_utils.manifest import create_manifest, iter_samples, main, verify_manifest
@@ -15,15 +13,19 @@ from ds_utils.writer import _archive_metadata
 
 class ManifestTests(unittest.TestCase):
     @staticmethod
+    def path_for(root, name):
+        return root / "00" / "00" / "00" / "00" / name
+
+    @staticmethod
     def publish(root, source_id):
         name, metadata = _archive_metadata({
             "dataset": "test", "release": "release", "hierarchy": ["scene"],
             "source_id": source_id, "source_path": source_id, "adapter_version": "1",
             "preprocessing": {},
         })
-        path = root / name
-        with ZipFile(path, "w") as archive:
-            archive.writestr("metadata.json", metadata)
+        path = ManifestTests.path_for(root, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(path, metadata=np.asarray(metadata.decode("ascii")))
         return path
 
     def test_stable_order_projection_and_independent_verification(self):
@@ -45,8 +47,7 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(create_manifest(roots, {})["samples"], [])
             self.publish(root, "new")
             verify_manifest(manifest, roots)
-            with ZipFile(later, "a") as archive:
-                archive.comment = b"changed bytes"
+            later.write_bytes(later.read_bytes() + b"changed bytes")
             with self.assertRaisesRegex(ValueError, "checksum changed"):
                 verify_manifest(manifest, roots)
             earlier.unlink()
@@ -66,18 +67,16 @@ class ManifestTests(unittest.TestCase):
                 "source_observed": np.array([[True, False]]),
                 "depth_filled": np.array([[False, True]]),
             }
-            with ZipFile(path, "a") as archive:
-                for field, array in fields.items():
-                    with archive.open(field + ".npy", "w") as member:
-                        np.save(member, array, allow_pickle=False)
+            with np.load(path, allow_pickle=False) as archive:
+                metadata = archive["metadata"].copy()
+            np.savez(path, metadata=metadata, **fields)
             manifest = create_manifest(roots, {}, True)
             (metadata, arrays), = iter_samples(manifest, roots)
             self.assertEqual(metadata["source_id"], "rear")
             self.assertEqual(arrays.keys(), fields.keys())
             for field, array in fields.items():
                 np.testing.assert_array_equal(arrays[field], array)
-            with ZipFile(path, "a") as archive:
-                archive.comment = b"new bytes"
+            path.write_bytes(path.read_bytes() + b"changed bytes")
             with self.assertRaisesRegex(ValueError, "checksum changed"):
                 next(iter_samples(manifest, roots))
 
@@ -110,6 +109,8 @@ class ManifestTests(unittest.TestCase):
     def test_fails_closed_on_unreadable_catalog(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "broken.zip").write_bytes(b"corrupt")
-            with self.assertRaisesRegex(ValueError, "broken.zip"):
+            broken = root / "00" / "00" / "00" / "00" / ("f" * 64 + ".npz")
+            broken.parent.mkdir(parents=True)
+            broken.write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "f.*npz"):
                 create_manifest({"test": root}, {})

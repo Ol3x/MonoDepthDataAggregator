@@ -1,5 +1,10 @@
 # Canonical sample contract v1 draft
 
+Historical format: this contract describes the superseded flat ZIP container.
+Current standardization uses [sample contract v2](sample-contract-v2.md),
+which retains the array semantics and specifies NPZ storage and four-level
+sharding.
+
 This is a draft contract for aligned monocular RGB and metric range from a
 central camera. The per-pixel unit ray map defines the geometry. The validator
 in `ds_utils.sample` checks the spatial array fields, and the draft writer

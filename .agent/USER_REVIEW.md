@@ -1,5 +1,26 @@
 # Human Evaluation and Feedback
 
+## NYU Depth V2 labeled integration — 2026-12-01
+
+Added a resumable adapter and published all 1,449 labeled frames to the
+configured NYU standardized-data directory. The adapter uses unfilled
+`rawDepths`, accounts for the RGB/depth camera baseline, excludes values at
+the source's 10 m clamp, and preserves both the raw filename hierarchy and
+the separate HDF5 scene label. A full-release geometric correspondence audit
+and exact archive-to-source readback are recorded in [the dataset note](../docs/datasets/nyu-depth-v2.md).
+
+Optional local review:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse NYU-Depth-V2
+```
+
+The named scene in `scenes` differs from the original RGB filename's parent
+for 250 frames. No scene/split mapping is inferred. Absolute sensor accuracy,
+license terms and the official split mapping remain unresolved.
+
+Feedback:
+
 ## DIODE field of view — 2026-12-01
 
 The earlier question about the intrinsics note now has a public reference. The local file matches the authors’ devkit byte for byte. Its acquisition history and applicability to the extracted crops remain unknown. The diagnostic accepts horizontal and vertical angles directly. On two new validation scans, the narrower angles from devkit issue #20 gave median errors near half a pixel. Metric conversion remains gated.
@@ -567,7 +588,7 @@ Write answers, bug reports, observations and feature requests here.
 
 - **RDR2.** The configured `raw`, `std` and `std_viz` directories were absent, and their nearest existing ancestors were on the root filesystem. The intended dataset volume could not be confirmed. If the data is already acquired, reconnect and mount its intended device using your normal procedure. Then run `python -c 'from config import dataset_paths; print(dataset_paths["rdr2"]["raw"].is_dir())'` from the repository root. A readable raw directory should produce `True`. If the device is mounted and this still returns `False`, compare the directory with the `raw` entry in `config_local.py`. A verified release is needed before providing acquisition instructions.
 - **structured3D and irs.** No entries in `config_local.py`. If already acquired, add `raw`, `std` and `std_viz` absolute paths using `config_local.example.py` as a guide. Point `raw` to the existing dataset root.
-- **Other configured datasets.** The latest 2026-11-30 check found readable raw directories and existing `std` and `std_viz` directories for Hypersim, WMGStereo, iBims-1, NYU-Depth-V2, HAMMER and DIODE. Hypersim's configured output contains frames 0–2 from `ai_001_001/cam_00`.
+- **Other configured datasets.** After the user's std wipe, only the 100-sample iBims-1 catalog has been republished. Hypersim, WMGStereo and NYU std roots are absent. Run `python -m standardize` to resume supported adapters. HAMMER and DIODE lack validated adapters; RDR2 raw is absent. See `.agent/PROGRESS.md` for current status.
 
 ## Resolved feedback
 

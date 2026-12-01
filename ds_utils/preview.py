@@ -2,26 +2,23 @@
 
 import argparse
 from math import floor
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 
 import numpy as np
 
 from .sample import validate_sample_arrays
+from .sample_io import open_sample, read_arrays
 
 
 def read_preview_arrays(path):
-    """Read the four display arrays from a local v1 archive."""
-    with ZipFile(path) as archive:
+    """Read canonical spatial arrays from a local v2 NPZ sample."""
+    with open_sample(path) as archive:
         return _read_preview_arrays(archive)
 
 
 def _read_preview_arrays(archive):
-    arrays = {}
-    for name in ("rgb", "range_m", "rays", "geometry_valid"):
-        with archive.open(f"{name}.npy") as member:
-            arrays[name] = np.load(member, allow_pickle=False)
-    validate_sample_arrays(**arrays)
-    return arrays
+    arrays = read_arrays(archive)
+    return {name: arrays[name] for name in ("rgb", "range_m", "rays", "geometry_valid")}
 
 
 def depth_to_viz(depth, valid):
@@ -186,7 +183,7 @@ def show_sample(**arrays):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", help="standardized sample ZIP archive")
+    parser.add_argument("archive", help="standardized sample .npz file")
     args = parser.parse_args()
     try:
         show_sample(**read_preview_arrays(args.archive))

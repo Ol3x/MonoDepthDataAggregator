@@ -1,5 +1,115 @@
 # Persistent development log
 
+## Three-command workflow and sequential catalog — 2026-12-01
+
+The user explicitly requested `python -m standardize`, `python -m wipe` and
+`python -m curate` as the project's main interaction. Added these entry
+points. Standardization currently resumes supported adapters (Hypersim,
+WMGStereo, NYU and iBims-1) through an identity SQLite catalog and leaves
+scientifically blocked or missing configured datasets clearly incomplete.
+Wipe clears only configured `std` trees after mount and raw-separation checks;
+curate launches the existing GUI. All 108 tests pass (2 display skips).
+
+The user deleted standardized outputs before requesting a fresh iBims-1 run.
+The current iBims catalog was republished and then packed in sequential
+numeric order: 64 files in `00/00/00/00`, 36 in `00/00/00/01`, with no other
+shard directories. Catalog validation reads 100 samples with zero errors.
+Current std roots for Hypersim, WMGStereo and NYU are absent; their raw roots
+remain available. RDR2 raw is absent. HAMMER and DIODE raw remain configured,
+but no adapter is enabled pending scientific validation. Hypersim discovery
+finds 73,403 candidate color frames; WMGStereo has 163,396. No full release
+conversion was started during this command implementation.
+
+## Standard catalog layout correction — 2026-12-01
+
+Corrected the interpretation of the requested sharding width: each of the
+first three directory levels now has at most 64 children, named `00` through
+`63`; the fourth numeric level is also named `00` through `63`, and each leaf
+holds at most 64 NPZ samples. Replaced the previous
+hex-nibble routing in the allocator, browser validation, tests and v2 contract.
+Moved all existing catalogs on the configured `/dev/sda1` filesystem with
+same-filesystem renames, preserving the NPZ bytes: 97 Hypersim, 4,319
+WMGStereo, 1,449 NYU and 100 iBims-1 (5,965 total). Catalog scan verified
+four-level depth, identity routing, readable NPZ metadata and leaf counts at
+most two. Maximum observed child counts by level were [64,52,7] for WMGStereo,
+[64,25,4] for NYU, [51,5,2] for Hypersim and [48,4,2] for iBims-1. These
+shard names are numeric decimal strings only. New publication fills the
+four-level tree sequentially in numeric order and uses a hidden SQLite identity
+catalog for idempotent retries. The current iBims-1 files were repacked into
+that order (first sample under `00/00/00/00`, final under `00/00/00/01`). No
+ZIP files remain. Focused suite: 30 passed, 2 display tests skipped.
+
+## WMGStereo integration — 2026-12-01
+
+Added a source-calibrated WMGStereo adapter and dataset guide. An independent
+camera-to-camera reprojection audit covered 240,000 sampled pixels. Published
+100 frames from each of Flying, Indoor and Nature after confirming the
+configured `/dev/sda1` mount and free space. All 300 deterministic conversions
+passed, all archive identities are present in the browser catalog, and the
+saved validity grids contain 266,678,308 valid pixels. Repeating publication
+verified byte-identical archives. The 300 archives occupy 8,018,708,995 bytes.
+The raw release contains 163,396 frames; full conversion remains available as
+incremental work. Four focused adapter regressions passed. The two measured
+Indoor baselines below the paper's stated nominal range and tiny Nature
+off-axis pose residuals are documented; values were preserved because the
+released disparities reproject consistently. No raw files changed.
+
+## WMGStereo full-release pass — active
+
+This checkpoint is superseded by the catalog-layout correction below: the old
+ZIP migration was stopped and its legacy files were deleted at the user's
+direction. The present WMGStereo NPZ catalog has 4,319 samples; full 163,396
+frame conversion has not been completed.
+
+The former full-release migration checkpoint and its ZIP count are obsolete.
+See the catalog-layout correction above for current on-disk counts.
+
+## HAMMER source and local-format audit — 2026-12-01
+
+Read the authors' paper, supplement, dataset page and repository and inspected
+the local MoGe-formatted subset. The indexed 775 entries cover seven training
+scenes and share one normalized intrinsics matrix; all PNGs use `unit=1`, but
+MoGe defines that field only as a multiplier, so the physical unit is not
+identified by the file alone. The older formatter's axial-Z interpretation
+is not independent source evidence. Added a dataset note and kept publication
+gated pending traceable source calibration/depth semantics. No raw or
+standardized HAMMER files changed.
+
+## Hypersim sequence expansion — 2026-12-01
+
+Expanded the published `ai_001_001/cam_00` sequence from 3 to 97 frames.
+Every archive was reopened and its metadata plus RGB, range, rays and validity
+array matched a fresh conversion exactly. The 97 frames contribute 76,283,904
+valid pixels. Frames 36 and 61 have no released `depth_meters` file; frame 39
+fails the source-position/range consistency check (2.07 mm absolute, 1.94%
+maximum relative discrepancy). The Hypersim catalog now has 97 samples and the
+three active catalogs total 1,646 samples. Raw files were unchanged. The
+configured `/dev/sda1` output mount was checked before publication.
+
+## NYU Depth V2 labeled integration — 2026-12-01
+
+Added `ds_utils.nyu`, documented its calibrated conversion, and published
+all 1,449 labeled frames as canonical samples. The full catalog contains
+304,610,651 valid observed depth pixels; every archive's arrays and metadata
+were read back and matched exactly to a fresh conversion. Real projection
+correspondence was audited over all valid raw pixels, a sample was rendered,
+and a frozen manifest/crop replay succeeded. All 100 tests pass with two
+interactive skips. The current catalog totals are 1,449 NYU + 100 iBims-1 +
+97 Hypersim samples; the remaining configured catalogs are empty. Evidence,
+coverage and unresolved scene-label, sensor-accuracy, license and split
+questions are in QUALITY.md and docs/datasets/nyu-depth-v2.md. No raw files
+were modified. The controller owns checkpointing.
+
+## iBims-1 archive-to-source audit — 2026-12-01
+
+Reopened all 100 published core archives and compared each one with a fresh
+read-only conversion from raw data. Canonical arrays and provenance metadata
+matched exactly for every sample. Evidence and limits are in QUALITY.md. No
+dataset files changed and no automated test suite was run. Current verified
+real-data coverage includes 100 usable iBims-1 samples and the previously
+validated Hypersim frames; DIODE remains diagnostic work, with RDR2 absent at
+its configured raw path and structured3D/irs unconfigured.
+
 ## iBims-1 core dataset publication — 2026-12-01
 
 Resumed with the DIODE diagnostic as the recent focus and the documented

@@ -1,5 +1,107 @@
 # Quality and verification ledger
 
+## WMGStereo representative integration — 2026-12-01
+
+- Inspected all three local categories and published 100 deterministically
+  selected frames from each (300 samples total). Each stored 720 × 1280
+  archive was generated through the canonical writer; the identity catalog
+  found all 300 with no metadata errors. The saved geometry masks contain
+  266,678,308 valid pixels, and the archives occupy 8,018,708,995 bytes.
+- A repeat publication freshly reconverted each selected raw frame and
+  byte-compared its full archive with the saved archive. All 300 matched, so
+  retry behavior is both deterministic and source-backed. No source files
+  changed.
+- Independently reprojected 240,000 sampled valid disparity pixels across the
+  three categories from camera 0 through the published camera-to-world poses
+  into camera 1. The 99th-percentile horizontal residual was below 0.00046 px
+  per category; maximum vertical residual was below 0.00053 px. This validates
+  the sampled geometry and scale, not every released frame or renderer
+  accuracy. Two Indoor baseline values are below the paper's nominal 0.04 m
+  lower interval but supported by their local camera calibration and
+  reprojection. Minor Nature off-axis translation is also within the measured
+  reprojection residuals; details and commands are in the dataset note.
+- Four focused synthetic regressions passed. The local release has 163,396
+  RGB frames; this milestone standardizes a representative subset and leaves
+  the remaining frames for incremental conversion.
+
+## Hypersim sequence expansion — 2026-12-01
+
+- Published 97 frames from `ai_001_001/cam_00` to the configured Hypersim
+  catalog after confirming the destination was on the intended read-write
+  `/dev/sda1` mount, with the expected filesystem root and ample free space.
+  Each frame has 786,432 valid pixels (76,283,904 total).
+- Reopened all 97 ZIP archives, checked archive integrity, and compared the
+  stored metadata and all four arrays exactly against fresh conversions from
+  the configured raw release. Every comparison matched.
+- Frames 36 and 61 have no matching released `depth_meters` geometry file.
+  Frame 39 has a maximum 2.065 mm discrepancy between released range and the
+  scaled camera-relative world-position norm (1.94% relative); the existing
+  adapter tolerance correctly prevented publication. No tolerance was relaxed.
+- No raw files changed. This extends real publication to one scene and camera;
+  it does not characterize the full Hypersim release.
+
+## HAMMER local subset audit — 2026-12-01
+
+- The local `.index.txt` contains 775 unique MoGe-format sample directories
+  across seven training scenes. Every indexed directory has RGB, 16-bit
+  logarithmic depth and normalized intrinsics; all use one intrinsics matrix,
+  a 1856 × 832 grid and PNG `unit=1` metadata.
+- The authors' paper and release page establish rendered ground-truth depth
+  and metric evaluation for HAMMER. The local subset does not retain source
+  pose/extrinsics or a recorded preprocessing trace. MoGe documents `unit` as
+  a scale factor, not a declaration that values are meters. The legacy
+  formatter's Z-depth assumption remains unverified.
+- No adapter or standardized HAMMER samples were produced. See
+  [the dataset note](../docs/datasets/hammer.md) for what evidence would close
+  the gate.
+
+## NYU Depth V2 labeled integration — 2026-12-01
+
+- The calibrated inverse projection was audited over all 1,449 local labeled
+  frames. For every finite `rawDepths` value in `(0, 10)` (304,610,651
+  pixels), the nearest inferred depth-camera pixel center forward-projected
+  through the author calibration to the same rounded RGB pixel. Maximum
+  coordinate residual before rounding: 0.4514 px.
+- The read-only adapter check processed all 1,449 frames and reported exactly
+  304,610,651 geometry-valid pixels. Per-frame coverage averaged 68.43%, with
+  median 70.58%, minimum 14.89% and maximum 79.29%. Values equal to the
+  toolbox's 10 m clamp are excluded as censored.
+- Confirmed the configured standardized destination existed on `/dev/sda1`
+  (`/run/media/olx/gdrive22tb/datasets/std_mdda`, filesystem root
+  `/datasets/std_mdda`), was mounted read-write and had 11.09 TB available.
+  The NYU catalog was empty before writing. Published all 1,449 frames using
+  the mount-verified atomic writer; the archives occupy 13,357,443,225 bytes.
+- Reopened all 1,449 archives, validated every array, and compared arrays and
+  provenance metadata exactly against fresh conversions from the labeled
+  HDF5 file. All matched. Rendered a real 480 × 640 sample with the standard
+  preview, showing RGB, range and a 207,709-point cloud. A real sample also
+  passed frozen manifest reading and a project crop with a 50% coverage gate.
+- `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -q`
+  passed all 100 tests; two interactive Tk tests were skipped because no
+  display was available. This includes packaging the new module. The first
+  suite run found missing `mdda.py` in the source archive; adding it to
+  `MANIFEST.in` fixed the packaging failure.
+- The labeled `scenes` field disagrees with the source filename parent for
+  250 frames (102 distinct name pairs). The adapter records both values and
+  uses the filename hierarchy. Absolute sensor accuracy, observation
+  semantics at every nonzero sample, license terms and official split mapping
+  remain unresolved.
+
+## iBims-1 archive-to-source audit — 2026-12-01
+
+- Reopened all 100 published iBims-1 archives through the standard browser
+  catalog and sample-array reader. Each archive passed canonical array
+  validation.
+- Independently regenerated each sample from its configured raw RGB, depth,
+  calibration and validity-mask files using `ds_utils.ibims.load_frame`.
+  Every stored array and all provenance/preprocessing metadata matched the
+  regenerated values exactly. This covers the full published core set, not a
+  sample or synthetic fixture.
+- Read-only check; no dataset files changed. The audit verifies adapter
+  repeatability and archive fidelity, but does not establish absolute sensor
+  accuracy or observed-versus-interpolated depth semantics (see the dataset
+  note).
+
 ## DIODE field of view — 2026-12-01
 
 - All ten existing DIODE diagnostic tests passed before edits. The new synthetic test checks horizontal and vertical focal lengths against right-triangle geometry on the native rectangular grid and rejects out-of-domain or unrepresentable angles. CLI checks confirmed exit 2 for mixed focal/FOV inputs, zero horizontal FOV and attempted FOV use outside `fit-3d`.
@@ -294,7 +396,8 @@ Record observed evidence here. The first executed baseline is dated below.
 | iBims-1 core raw | [Released format, evaluator and plane audit](../docs/datasets/ibims-1.md) | Generic array/schema checks | All 100 core images converted; all 244 released plane equations audited; one saved archive reopened and rendered | Absolute sensor accuracy and observation/interpolation semantics are unknown; plane annotations cover only part of each image | Real-data checked |
 | NYU Depth V2 (labeled) | [Release, toolbox projection audit and local field evidence](../docs/datasets/nyu-depth-v2.md) | Generic scalar geometry only | Headers, one RGB read and 108 paired raw and filled locations from three frames | Exact labeled depth frame, pixel origin, split, crop alignment and conversion pending | Adapter unverified |
 
-| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | Three frames published and checked. Two more frames checked in memory for lens shift and unrendered pixels | Publication exercised on one camera | Real-data checked within the documented scope |
+| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | 97 frames published and archive-to-source checked; two additional scenes checked in memory for lens shift and unrendered pixels | Publication exercised on one scene and camera | Real-data checked within the documented scope |
+| HAMMER local MoGe subset | [Author sources and local-format audit](../docs/datasets/hammer.md) | Not applicable | 775 local entries inspected; no canonical arrays generated | Physical depth unit, depth quantity, calibration lineage and image processing unresolved | Conversion gated |
 
 Add rows only for actual adapters or explicitly planned integrations. Link to detailed dataset documentation in `docs/datasets/` once created.
 

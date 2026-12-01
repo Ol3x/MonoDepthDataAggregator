@@ -20,18 +20,47 @@ The labeled release contains 1,449 aligned RGB and depth frames. `depths` contai
 
 A read of one pixel location at sample index 0 succeeded for all three image and depth arrays. The check established readability and field layout. No dataset quality measurements were performed.
 
-## Projection evidence and unresolved conventions
+## Projection geometry and real-data validation
 
-The local `camera_params.m` has the same four RGB intrinsic values as the reference adapter. This confirms the values present in the files, while their application to the labeled pixel grid still needs validation.
+The official page describes `rawDepths` as metric depth projected onto the RGB
+image plane before filling. The toolbox's `project_depth_map.m` explains the
+quantity more precisely: it unprojects depth-camera pixels, transforms their
+points with the calibrated depth-to-RGB extrinsics, rounds their RGB image
+coordinates, and z-buffers the original depth-camera Z values. Therefore a
+`rawDepths` value is not RGB-camera axial depth, and treating it as such would
+misplace geometry. [Official release description](https://cs.nyu.edu/~fergus/datasets/nyu_depth_v2.html), [toolbox projection source](https://raw.githubusercontent.com/jjhartmann/Toolbox-NYU-Depth-V2/master/project_depth_map.m), [depth-camera unprojection](https://raw.githubusercontent.com/jjhartmann/Toolbox-NYU-Depth-V2/master/depth_plane2depth_world.m), [depth-to-RGB transform](https://raw.githubusercontent.com/jjhartmann/Toolbox-NYU-Depth-V2/master/depth_world2rgb_world.m).
 
-The release page describes projected metric depth and inpainted depth. The authors' toolbox source, read via a public mirror on 2026-11-30, shows two relevant conventions. `rgb_plane2rgb_world.m` uses one-based pixel coordinates, uses its input depth as Z, and returns a Y-up point cloud. `undistort.m` subtracts one from MATLAB indices when applying the intrinsics. The first routine illustrates how the toolbox interprets a depth image for reconstruction. It does not independently establish the labeled file's exact pixel origin. [Release page and official toolbox archive](https://cs.nyu.edu/~fergus/datasets/nyu_depth_v2.html), [toolbox RGB back-projection source](https://raw.githubusercontent.com/jjhartmann/Toolbox-NYU-Depth-V2/master/rgb_plane2rgb_world.m), [toolbox undistortion source](https://raw.githubusercontent.com/jjhartmann/Toolbox-NYU-Depth-V2/master/undistort.m).
+The adapter uses the toolbox RGB intrinsics and intersects each RGB pixel-center
+ray with the plane at its stored depth-camera Z. It converts the resulting
+point to Euclidean range from the RGB camera center. This retains a central
+camera representation and accounts for the calibrated camera baseline. It
+uses the native 480 × 640 grid, `rawDepths` rather than filled `depths`, and
+stores `source_observed` separately. The toolbox's 10 m maximum is a clamp;
+pixels at that maximum are conservatively excluded as censored. Zero and
+non-finite depth are also invalid. No crop is applied.
 
-`depth_plane2depth_world.m` uses the converted sensor depth as depth-camera Z. `project_depth_map.m` chooses pixel locations by transforming those points into the RGB camera frame and projecting them. It writes values from the sensor-depth array at those locations. If the labeled release uses that projection path, its stored values represent depth-camera axial distances on the RGB grid, with a potential difference from RGB-camera Z. The labeled file's exact preparation path was not established in this audit. An adapter needs independent evidence before interpreting either field as exact RGB-camera Z and applying the [v1 geometry draft](../sample-contract-v1.md). [Toolbox depth-camera back-projection source](https://raw.githubusercontent.com/jjhartmann/Toolbox-NYU-Depth-V2/master/depth_plane2depth_world.m), [toolbox projection source](https://raw.githubusercontent.com/jjhartmann/Toolbox-NYU-Depth-V2/master/project_depth_map.m).
+As a full-release correspondence check, I inverted the released camera
+projection for every finite `rawDepths` value in `(0, 10)` and selected the
+nearest depth-camera pixel center. Across all 1,449 frames (304,610,651
+projected pixels), each reconstructed depth-camera pixel reprojected through
+the released extrinsics to the same rounded RGB pixel. The largest RGB
+coordinate residual before rounding was 0.4514 px. This validates calibration,
+pixel origin, and correspondence for the labeled projected grid; it does not
+measure Kinect absolute depth accuracy or recover information lost to
+rasterization and z-buffering.
 
-The reference adapter uses zero-based half-open `[45:471, 41:601]` (426 × 560). The toolbox projection mask uses the same numbers as one-based inclusive intervals, equivalent to zero-based `[44:471, 40:601]` (427 × 561). They describe different regions. The source of the reference crop, its intended use and any eventual standardization crop remain open. Official split mapping, label alignment and reuse terms also remain open. [Toolbox projection mask source](https://raw.githubusercontent.com/jjhartmann/Toolbox-NYU-Depth-V2/master/get_projection_mask.m).
+The labeled `scenes` field disagrees with the parent directory in
+`rawRgbFilenames` for 250 of 1,449 frames (102 distinct name pairs). The
+adapter preserves both fields and uses the raw filename's parent as its
+logical source hierarchy, rather than silently treating the two names as
+equivalent. The scene/filename disagreement and official train/test mapping
+remain unresolved; no split is inferred. The standardization crop in a legacy
+formatter uses zero-based half-open `[45:471, 41:601]`; the toolbox projection
+mask uses one-based inclusive bounds that convert to `[44:471, 40:601]`.
+Their purpose is not established, so this adapter retains the full grid.
 
 ## Bounded measurement on 2026-11-30
 
 Using `h5dump` with HDF5 axes `(sample, column, row)`, read paired 6 × 6 grids from `/depths` and `/rawDepths` at sample indices 0, 724 and 1448. Each grid started at column 41, row 45, with strides of 100 columns and 75 rows. All 108 filled entries were finite and positive. The raw grids contained 95 finite positive entries and 13 zeros. At positive raw entries, absolute raw-versus-filled differences exceeded 1 mm at 51 locations and 1 cm at four locations. This deterministic spot check documents differences within three samples. It cannot establish the full release's invalid-value rules, explain the differences, or assess calibration accuracy.
 
-The reference adapter derives an observation mask from `rawDepths > 0` while storing geometry derived from the filled field. Preserve those meanings separately. The scalar reference has been verified on analytic fixtures. NYU visual alignment, metric geometry and conversion remain unverified, and the legacy formatter requires dependencies unavailable in this environment.
+The standardized adapter and its local validation are described above. Absolute sensor accuracy, whether every nonzero sub-10 m value is an unaltered sensor observation, acquisition/license terms, and the official split mapping remain open. The RGB/depth projection correspondence is validated, but the metric accuracy of the Kinect measurements is not established by that check.

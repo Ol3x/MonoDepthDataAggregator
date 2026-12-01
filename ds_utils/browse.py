@@ -1,17 +1,15 @@
 """Browse, preview and select published samples by source hierarchy."""
 
 import argparse
-from contextlib import contextmanager
 from dataclasses import dataclass
-import json
-import os
 from pathlib import Path
-import stat
+import re
 import sys
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 from zlib import error as ZlibError
 
 from .preview import _read_preview_arrays, show_sample
+from .sample_io import open_sample, read_metadata
 from .selection import Scope, is_selected, read_project, update_rule
 from .storage import StoragePreflightError
 from .writer import _archive_metadata
@@ -28,28 +26,21 @@ class PublishedSample:
     path: Path
 
 
-@contextmanager
-def _open_catalog_archive(path):
-    if not stat.S_ISREG(path.lstat().st_mode):
-        raise ValueError("expected a regular archive file")
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            raise ValueError("expected a regular archive file")
-        with ZipFile(stream) as archive:
-            yield archive
-
-
 def _read_identity(archive, path, dataset):
-    metadata = json.loads(archive.read("metadata.json"))
-    if not isinstance(metadata, dict):
-        raise ValueError("expected a metadata object")
+    metadata = read_metadata(archive)
     version = metadata.pop("schema_version", None)
-    if type(version) is not int or version != 1:
+    if type(version) is not int or version != 2:
         raise ValueError(f"unsupported schema version {version!r}")
     name, _ = _archive_metadata(metadata)
     if metadata["dataset"] != dataset or path.name != name:
         raise ValueError("archive location does not match its sample identity")
+    relative = path.relative_to(path.parents[4])
+    directories = relative.parts[:-1]
+    if (
+        len(directories) != 4
+        or any(re.fullmatch(r"(?:0[0-9]|[1-5][0-9]|6[0-3])", part) is None for part in directories)
+    ):
+        raise ValueError("sample must be stored under its four-level identity shard")
     return PublishedSample(
         metadata["release"], tuple(metadata["hierarchy"]), metadata["source_id"], path
     )
@@ -57,11 +48,19 @@ def _read_identity(archive, path, dataset):
 
 def published_samples(root, dataset, *, report_error):
     """Read metadata only, reporting unusable entries through report_error."""
-    for path in Path(root).iterdir():
-        if path.suffix != ".zip":
-            continue
+    root = Path(root).resolve()
+    leaves = {}
+    for path in root.rglob("*.npz"):
         try:
-            with _open_catalog_archive(path) as archive:
+            relative = path.relative_to(root)
+            if len(relative.parts) != 5:
+                raise ValueError("sample path must have four shard directories")
+            if relative.parent not in leaves:
+                leaf_files = list(path.parent.glob("*.npz"))
+                if len(leaf_files) > 64:
+                    raise ValueError("sample leaf contains more than 64 NPZ files")
+                leaves[relative.parent] = len(leaf_files)
+            with open_sample(path) as archive:
                 sample = _read_identity(archive, path, dataset)
         except _ARCHIVE_ERRORS as exc:
             report_error(path, exc)
@@ -72,7 +71,7 @@ def published_samples(root, dataset, *, report_error):
 def read_published_preview(sample, dataset):
     """Open a catalog entry again and check its identity before reading arrays."""
     try:
-        with _open_catalog_archive(sample.path) as archive:
+        with open_sample(sample.path) as archive:
             if _read_identity(archive, sample.path, dataset) != sample:
                 raise ValueError("catalog identity changed since listing")
             return _read_preview_arrays(archive)
