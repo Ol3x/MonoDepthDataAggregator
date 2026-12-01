@@ -1,5 +1,9 @@
 # Living development plan
 
+## DIODE matched depth — 2026-12-01
+
+Completed the planned depth-quantity check on three transfer pairs. The tested returns favor axial depth. Before enabling metric conversion, seek release-specific evidence for absolute units, intrinsics and crop generation. Extending the same ratio test cannot establish absolute scale. [Measurements](../docs/datasets/diode.md#testing-axial-depth-against-range-at-matched-corners)
+
 ## DIODE coupled rotation — 2026-11-30
 
 A fixed rotation at fx=fy=1332 transferred to three other scans for one horizontal filename step at elevation field 000. Next, test range versus axial depth on independently registered, source-valid correspondences with appreciable predicted axial change. Absolute scale and release calibration still need independent evidence before publication.

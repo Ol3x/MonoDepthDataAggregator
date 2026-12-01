@@ -1,5 +1,11 @@
 # Quality and verification ledger
 
+## DIODE matched depth — 2026-12-01
+
+- Seven existing diagnostic tests passed on the interrupted implementation. Added a 3–4–5 rotated-point oracle for both depth conventions, a fixture covering both masks, zero/nonfinite returns, reprojection cutoff and indistinguishable bearings, and a loader regression for a complex array previously accepted before a lossy float cast.
+- Ran the recovered CLI on all three [transfer pairs](../docs/datasets/diode.md#testing-axial-depth-against-range-at-matched-corners). An independent reviewer scored the outdoor validation pair with the pixel homography and a scalar focal-plane length ratio. It reproduced 62 comparisons and median errors of 0.05280135 and 0.00105476 for range and axial depth. The original indoor pitch comparison also reproduced its 17,580 pixels and fractional errors 0.03722 and 0.01550.
+- `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 MDDA_TEST_DESKTOP=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -q` passed all 95 tests, including packaging and both desktop tests, with zero skips. Used the existing persistent named environment.
+
 ## DIODE coupled rotation — 2026-11-30
 
 - All five pre-existing DIODE tests passed before editing. The two added regressions recover a known compound rotation on asymmetric intrinsics with two false matches, verify those errors still count, and check rejection of repeated bearings and a nonfinite focal length. All seven passed in the named Micromamba environment.

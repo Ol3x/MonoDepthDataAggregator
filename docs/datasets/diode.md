@@ -103,3 +103,17 @@ Measured on 2026-11-30. Each row fits its own rotation to the same 31 training m
 We froze the 1332-pixel candidate and its indoor training rotation for two additional horizontal pairs. In each scan we used the first available pair with the last filename field 000 and a positive step of 20 in the preceding field. Train/outdoor scene 00007 scan 00082 (010_000 → 030_000) gave 0.43 px median and 76/77 within two pixels. Val/indoors scene 00019 scan 00183 (040_000 → 060_000) gave 0.50 px median and 31/37 within two pixels.
 
 A coupled rotation predicts these horizontal steps across three other scans at subpixel median error. Distinctive corners cover only textured overlap, and the experiment holds the principal point fixed. Other viewing elevations, unique release intrinsics, the stored depth quantity and absolute metric scale remain unverified. DIODE metric publication remains gated.
+
+## Testing axial depth against range at matched corners
+
+On 2026-12-01 we applied the frozen training rotation and the 1332 px focal lengths from the preceding experiment to the same three transfer pairs. Add `--compare-depth` to the preceding `fit-3d --test-pair` command to reproduce the first row. Both depth hypotheses use the same integer RGB corner centers. A pair enters the comparison if reprojection error is at most two pixels, both source masks accept their respective pixels, both scalars are finite and positive, and the predicted axial ratio differs from one by more than 2.5%.
+
+For a point viewed from a common scanner center, the expected target/source range ratio is one. The expected axial ratio is target unit-ray Z divided by source unit-ray Z. For each hypothesis the tool reports the median of `abs(observed_ratio / expected_ratio - 1)`.
+
+| Split / domain | Scene / scan | Source → target | Registered and depth-valid | Compared | Range discrepancy | Axial discrepancy |
+|---|---|---|---:|---:|---:|---:|
+| val / outdoor | 00022 / 00193 | 000_000 → 020_000 | 102 | 62 | 5.280% | 0.105% |
+| train / outdoor | 00007 / 00082 | 010_000 → 030_000 | 70 | 37 | 4.475% | 0.037% |
+| val / indoors | 00019 / 00183 | 040_000 → 060_000 | 31 | 19 | 4.150% | 0.499% |
+
+These measurements favor axial depth at the sampled textured corners at elevation field 000. A pixel of registration error near a depth discontinuity can select a different surface. A common scale factor cancels from the ratios, so absolute units still require independent evidence. Release-specific intrinsics and the pixel-center convention also remain open.

@@ -7,10 +7,56 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from tools.check_diode_overlap import fit_axis_rotation, fit_rotation_3d, reprojection_errors, rgb_matches
+from tools.check_diode_overlap import (
+    fit_axis_rotation, fit_rotation_3d, load_depth, matched_depth_errors, reprojection_errors,
+    rgb_matches,
+)
 
 
 class DiodeRegistrationTests(unittest.TestCase):
+    def test_depth_loading_rejects_complex_scalars_before_float_conversion(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "crop.png"
+            np.save(path.with_name("crop_depth.npy"), np.full((768, 1024, 1), 3+4j, np.complex64))
+            np.save(path.with_name("crop_depth_mask.npy"), np.ones((768, 1024), np.uint8))
+            with self.assertRaisesRegex(ValueError, "real numeric depth"):
+                load_depth(path)
+
+    def test_depth_hypotheses_at_known_rotated_point(self):
+        # A rotation takes (0, 0, 5) to (3, 0, 4). Its range stays 5.
+        source = np.array([[512, 384]])
+        target = np.array([[632, 384]])
+        a = np.zeros((385, 633))
+        b = np.zeros_like(a)
+        a[384, 512] = 5
+        for value, range_error, axial_error in [(4, 0.2, 0), (5, 0, 0.25)]:
+            with self.subTest(target_depth=value):
+                b[384, 632] = value
+                valid, radial, axial = matched_depth_errors(
+                    source, target, np.array([2.0]), 160, 80, (a, a > 0), (b, b > 0))
+                self.assertEqual(valid, 1)
+                np.testing.assert_allclose(radial, [range_error], atol=1e-12)
+                np.testing.assert_allclose(axial, [axial_error], atol=1e-12)
+
+    def test_depth_comparison_requires_registration_valid_depths_and_axial_change(self):
+        rows = np.arange(380, 387)
+        source = np.column_stack((np.full_like(rows, 512), rows))
+        target = source.copy()
+        target[:6, 0] = 632
+        a = np.ones((387, 633))
+        b = np.ones_like(a)
+        a_valid, b_valid = a > 0, b > 0
+        a_valid[380, 512] = False
+        b_valid[381, 632] = False
+        a[382, 512] = 0
+        b[383, 632] = np.inf
+        a[384, 512] = np.nan
+        errors = np.zeros(len(rows))
+        errors[5] = 2.01
+        # Only the last match survives, with identical source/target bearings.
+        with self.assertRaisesRegex(ValueError, "1 registered and depth-valid"):
+            matched_depth_errors(source, target, errors, 160, 80, (a, a_valid), (b, b_valid))
+
     def test_matches_recover_planted_image_shift_without_depth_or_camera_inputs(self):
         with TemporaryDirectory() as directory:
             first, second = [Path(directory) / f"{name}.png" for name in ("source", "target")]

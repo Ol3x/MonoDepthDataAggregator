@@ -1,5 +1,9 @@
 # Persistent development log
 
+## DIODE matched depth recovery — 2026-12-01
+
+HEAD `1095d58` had a staged, interrupted `--compare-depth` implementation, with no other pending changes. Preserved that index entry. Completed the diagnostic with regression coverage, real measurements and documentation. Six configured raw roots were readable. RDR2's raw directory remained absent, with the intended device unresolved. structured3D and irs remain unconfigured. No dataset writes. For recovery inspect `git diff HEAD` to see the staged implementation and the working-tree additions together, then replay the commands in USER_REVIEW.md and QUALITY.md.
+
 ## DIODE coupled rotation — 2026-11-30
 
 Resumed from clean HEAD `a115d31` with no interrupted edits or new user answers. Added and checked a read-only three-axis rotation fit with frozen transfer on real indoor and outdoor RGB pairs. Across the three transfer scans, 107/109, 76/77 and 31/37 matches landed within two pixels at the square-pixel hypothesis derived from pitch. [Measurements and reproduction](../docs/datasets/diode.md#transferring-a-coupled-rotation-across-scans). Six configured raw directories were readable. RDR2's configured raw directory remained absent, with mount identity unresolved. structured3D and irs remain unconfigured. No dataset files were written. To resume an interrupted worktree, inspect the unstaged diff and rerun the suite in QUALITY.md. No conversion state needs recovery.

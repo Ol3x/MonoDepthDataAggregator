@@ -1,5 +1,25 @@
 # Human Evaluation and Feedback
 
+## DIODE matched depth — 2026-12-01
+
+The read-only overlap tool now compares range and axial depth using source-valid RGB correspondences. All three sampled scans favored axial depth. Absolute units and release calibration remain unresolved. The earlier request for the origin of the intrinsics note remains open. [Measurement details](../docs/datasets/diode.md#testing-axial-depth-against-range-at-matched-corners)
+
+Optional replay from the checkout with the configured local extraction, already exercised:
+
+```bash
+export XDG_CACHE_HOME=/tmp/mdda-session-cache OPENBLAS_NUM_THREADS=1
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors"
+val="$raw/val/val/outdoor/scene_00022/scan_00193/00022_00193_outdoor"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py \
+  "${train}_100_000.png" "${train}_120_000.png" fit-3d --fx 1332 --fy 1332 \
+  --test-pair "${val}_000_000.png" "${val}_020_000.png" --compare-depth
+```
+
+Expect 102 registered, depth-valid matches and 62 with enough predicted axial change to compare. The median fractional discrepancies are 0.05280 for range and 0.00105 for axial depth. RDR2's configured raw directory remains absent, and the earlier device and acquisition instructions still apply.
+
+Feedback:
+
 ## DIODE coupled rotation — 2026-11-30
 
 The RGB overlap diagnostic can fit a three-axis rotation on one scan and apply it unchanged to another. At fixed fx=fy=1332, three transfer scans had median pixel errors between 0.43 and 0.53. The [dataset notes](../docs/datasets/diode.md#transferring-a-coupled-rotation-across-scans) give the sample IDs and limits. Depth quantity and metric scale remain open.

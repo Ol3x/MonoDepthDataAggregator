@@ -6,16 +6,24 @@ import numpy as np
 from PIL import Image
 
 
+def load_depth(path):
+    depth = np.load(path.with_name(path.stem + "_depth.npy"), allow_pickle=False)
+    mask = np.load(path.with_name(path.stem + "_depth_mask.npy"), allow_pickle=False)
+    if depth.shape != (768, 1024, 1) or mask.shape != (768, 1024):
+        raise ValueError(f"Unexpected crop dimensions at {path}")
+    if depth.dtype.kind not in "iuf":
+        raise ValueError(f"Expected real numeric depth at {path}, got {depth.dtype}")
+    if not np.isin(mask, (0, 1)).all():
+        raise ValueError(f"Nonbinary source mask at {path}")
+    return depth[..., 0], mask == 1
+
+
 def load_crop(path):
     with Image.open(path) as image:
         rgb = np.array(image.convert("RGB"), dtype=np.float32)
-    depth = np.load(path.with_name(path.stem + "_depth.npy"), allow_pickle=False)
-    mask = np.load(path.with_name(path.stem + "_depth_mask.npy"), allow_pickle=False)
-    if rgb.shape != (768, 1024, 3) or depth.shape != (768, 1024, 1) or mask.shape != rgb.shape[:2]:
+    if rgb.shape != (768, 1024, 3):
         raise ValueError(f"Unexpected crop dimensions at {path}")
-    if not np.isin(mask, (0, 1)).all():
-        raise ValueError(f"Nonbinary source mask at {path}")
-    return rgb, depth[..., 0], mask == 1
+    return rgb, *load_depth(path)
 
 
 def _project(cols, rows, angle_deg, axis, fx, fy):
@@ -175,6 +183,25 @@ def _report_matches(errors):
           f"within 2 px={np.count_nonzero(errors <= 2)}/{len(errors)}")
 
 
+def matched_depth_errors(source, target, errors, fx, fy, first_depth, second_depth):
+    """Compare range and Z at matched corner centers using a frozen RGB registration."""
+    first, first_valid = first_depth
+    second, second_valid = second_depth
+    u, v = source.T
+    x, y = target.T
+    a = first[v, u].astype(np.float64)
+    b = second[y, x].astype(np.float64)
+    valid = ((errors <= 2) & first_valid[v, u] & second_valid[y, x]
+             & np.isfinite(a) & np.isfinite(b) & (a > 0) & (b > 0))
+    # At a common scanner center the range cancels in Z_target / Z_source.
+    axial_ratio = _unit_bearings(target, fx, fy)[:, 2] / _unit_bearings(source, fx, fy)[:, 2]
+    keep = valid & (np.abs(axial_ratio - 1) > 0.025)
+    if not keep.any():
+        raise ValueError(f"No discriminating matched depths ({valid.sum()} registered and depth-valid)")
+    observed = b[keep] / a[keep]
+    return int(valid.sum()), np.abs(observed - 1), np.abs(observed / axial_ratio[keep] - 1)
+
+
 def compare(first, second, angle_deg, axis, fx=886.81, fy=927.06):
     """Test a specified single-axis rotation between views sharing a scanner center."""
     rgb_a, depth_a, mask_a = load_crop(first)
@@ -212,7 +239,11 @@ if __name__ == "__main__":
                       help="report pixel reprojection errors on independently matched RGB corners")
     parser.add_argument("--test-pair", nargs=2, type=Path, metavar=("SOURCE", "TARGET"),
                         help="score the frozen fit-3d rotation on another ordered RGB pair")
+    parser.add_argument("--compare-depth", action="store_true",
+                        help="compare range and axial depth at registered --test-pair RGB corners")
     args = parser.parse_args()
+    if args.compare_depth and (args.axis != "fit-3d" or not args.test_pair):
+        parser.error("--compare-depth requires fit-3d and --test-pair")
     if args.axis == "fit-3d":
         if (args.fx is None or args.fy is None or args.angle is not None
                 or args.fit_rotation or args.rgb_matches):
@@ -228,9 +259,15 @@ if __name__ == "__main__":
                 a, b = rgb_matches(*args.test_pair)
                 bearings = _unit_bearings(a, args.fx, args.fy)
                 print("Transfer:", end=" ")
-                _report_matches(_rotation_errors(bearings, b, rotation, args.fx, args.fy))
+                errors = _rotation_errors(bearings, b, rotation, args.fx, args.fy)
+                _report_matches(errors)
+                if args.compare_depth:
+                    valid, radial, axial = matched_depth_errors(
+                        a, b, errors, args.fx, args.fy, *(load_depth(path) for path in args.test_pair))
+                    print(f"{valid} registered and depth-valid, {len(radial)} with predicted Z change >2.5%, "
+                          f"median relative discrepancy: range={np.median(radial):.5f}, Z={np.median(axial):.5f}")
         except (OSError, ValueError) as exc:
-            parser.exit(1, f"RGB registration: {exc}\n")
+            parser.exit(1, f"Overlap check: {exc}\n")
         parser.exit()
     if args.test_pair:
         parser.error("--test-pair requires fit-3d")
