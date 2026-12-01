@@ -1,5 +1,21 @@
 # Persistent development log
 
+## iBims-1 core dataset publication — 2026-12-01
+
+Resumed with the DIODE diagnostic as the recent focus and the documented
+real-data priority still open. Added resumable batch processing for the
+explicit iBims-1 core list. Confirmed the configured output's mount identity,
+writability and free space before writing. Converted and atomically published
+all 100 real core images; 100 ZIP archives totaling 851 MiB are now in the
+configured iBims-1 `std` directory. The standard catalog reader found 100
+entries and zero metadata errors. Reopened and rendered `corridor_01` through
+the standard preview path with 306,965 valid cloud points. Existing all-core
+plane-audit evidence is recorded in QUALITY.md and docs/datasets/ibims-1.md.
+No tests were run. To resume, inspect `git diff`, replay `--all --check-only`,
+and if desired repeat publication with the confirmed mount arguments in the
+iBims-1 guide; identical archives are reused and differing content conflicts.
+Unresolved: absolute sensor accuracy and source observed/interpolated status.
+
 ## DIODE field of view — 2026-12-01
 
 Started from clean HEAD `793c460` with no interrupted implementation. Verified the calibration note's SHA-256 against the pinned public devkit. Added and tested a read-only FOV input to the RGB diagnostic. Two new transfer scans favored the independently reported narrower angles. Six configured raw roots were readable. RDR2's raw directory remained absent, and structured3D and irs remain unconfigured. For recovery inspect `git diff HEAD` and rerun the documented comparisons and suite. No dataset writes or conversion state to recover.

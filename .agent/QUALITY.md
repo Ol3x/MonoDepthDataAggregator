@@ -291,6 +291,7 @@ Record observed evidence here. The first executed baseline is dated below.
 ## Dataset ledger
 | Dataset/release | Convention sources | Synthetic checks | Real-data scope | Known limitations | Status |
 |---|---|---|---|---|---|
+| iBims-1 core raw | [Released format, evaluator and plane audit](../docs/datasets/ibims-1.md) | Generic array/schema checks | All 100 core images converted; all 244 released plane equations audited; one saved archive reopened and rendered | Absolute sensor accuracy and observation/interpolation semantics are unknown; plane annotations cover only part of each image | Real-data checked |
 | NYU Depth V2 (labeled) | [Release, toolbox projection audit and local field evidence](../docs/datasets/nyu-depth-v2.md) | Generic scalar geometry only | Headers, one RGB read and 108 paired raw and filled locations from three frames | Exact labeled depth frame, pixel origin, split, crop alignment and conversion pending | Adapter unverified |
 
 | Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | Three frames published and checked. Two more frames checked in memory for lens shift and unrendered pixels | Publication exercised on one camera | Real-data checked within the documented scope |
@@ -392,3 +393,26 @@ Before marking a task complete, ensure requirements are satisfied, relevant test
 - Tried the real publication command using the confirmed mount identity.
   Storage preflight reported a read-only output mount. No dataset output
   was written. The Git metadata mount is also read-only.
+
+## 2026-12-01 iBims-1 core publication
+
+- Confirmed the configured raw core imagelist contains 100 images. Before
+  writing, inspected the configured `std` path with `findmnt` and `df`: it is
+  on `/dev/sda1`, filesystem root `/datasets/std_mdda`, mounted read-write
+  with 11 TiB available. The destination directory already existed.
+- Added `--all` and multi-stem processing to the iBims-1 adapter. It processes
+  source order, stops on the first failure and relies on the existing
+  deterministic, atomic writer for safe retry. Published all 100 images to
+  the configured iBims-1 `std` path. The resulting catalog has 100 ZIP
+  archives (851 MiB); the first archive already present was reused.
+- Opened all catalog metadata through the standard browser reader: 100 entries,
+  zero catalog errors. Reopened `corridor_01`, validated its spatial arrays,
+  and rendered the real RGB, range and full point cloud with Agg: 480 × 640,
+  306,965 valid points. The existing independent plane audit covered all 100
+  images and 244 equations (see the iBims-1 page).
+- Reproduce with `python -m ds_utils.ibims --all --check-only`, then supply
+  the independently inspected mount values as documented in
+  `docs/datasets/ibims-1.md`. No automated test suite was run in this session.
+- Limitations: plane annotations do not establish absolute sensor accuracy;
+  observed versus interpolated source depth remains unspecified. No dataset
+  acquisition or raw-data modification occurred.
