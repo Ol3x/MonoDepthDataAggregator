@@ -8,12 +8,20 @@ import numpy as np
 from PIL import Image
 
 from tools.check_diode_overlap import (
-    fit_axis_rotation, fit_rotation_3d, load_depth, matched_depth_errors, reprojection_errors,
-    rgb_matches,
+    fit_axis_rotation, fit_rotation_3d, focals_from_fov, load_depth, matched_depth_errors,
+    reprojection_errors, rgb_matches,
 )
 
 
 class DiodeRegistrationTests(unittest.TestCase):
+    def test_full_horizontal_and_vertical_fov_on_native_rectangular_grid(self):
+        # A 45-degree half-angle gives a half-width equal to the focal length.
+        # A 30-degree half-angle gives a half-height equal to f / sqrt(3).
+        np.testing.assert_allclose(focals_from_fov(90, 60), [512, 384 * np.sqrt(3)])
+        for angles in [(0, 60), (60, 180), (np.nan, 60), (60, np.inf), (1e-320, 60)]:
+            with self.subTest(angles=angles), self.assertRaises(ValueError):
+                focals_from_fov(*angles)
+
     def test_depth_loading_rejects_complex_scalars_before_float_conversion(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "crop.png"

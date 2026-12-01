@@ -1,5 +1,11 @@
 # Quality and verification ledger
 
+## DIODE field of view — 2026-12-01
+
+- All ten existing DIODE diagnostic tests passed before edits. The new synthetic test checks horizontal and vertical focal lengths against right-triangle geometry on the native rectangular grid and rejects out-of-domain or unrepresentable angles. CLI checks confirmed exit 2 for mixed focal/FOV inputs, zero horizontal FOV and attempted FOV use outside `fit-3d`.
+- Ran the [four read-only CLI comparisons](../docs/datasets/diode.md#checking-the-published-fields-of-view). An independent reviewer used scalar trigonometry and the pixel homography with the same fitted rotations and matches. The resulting broad/narrow medians were 5.832099/0.522077 px indoors and 6.193360/0.489372 px outdoors. Agreement tests projection and scoring on these pairs. Absolute metric scale and the pixel-center origin remain unverified.
+- `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 MDDA_TEST_DESKTOP=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -q` passed all 96 tests, including packaging and desktop checks, with zero skips in the persistent named environment.
+
 ## DIODE matched depth — 2026-12-01
 
 - Seven existing diagnostic tests passed on the interrupted implementation. Added a 3–4–5 rotated-point oracle for both depth conventions, a fixture covering both masks, zero/nonfinite returns, reprojection cutoff and indistinguishable bearings, and a loader regression for a complex array previously accepted before a lossy float cast.

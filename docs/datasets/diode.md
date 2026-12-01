@@ -79,7 +79,7 @@ Pitch transfer supports subpixel median registration for these textured corners.
 
 ## Transferring a coupled rotation across scans
 
-The `fit-3d` diagnostic tests whether two ordered crops share a scanner center and can be registered by one rotation with fixed rectilinear intrinsics. It requires both focal lengths and assumes zero-based principal point (512, 384). It converts matched RGB corners to unit bearings and fits a proper 3D rotation by least squares on the directions. Starting with all matches, it runs up to five fits. Each refit uses corners whose last pixel error was at most the larger of two pixels and the median plus three median absolute deviations. The printed matrix acts on a source column vector in the framework camera axes. Both summary scores include every original match. The optional test pair uses the fitted matrix directly.
+The `fit-3d` diagnostic tests whether two ordered crops share a scanner center and can be registered by one rotation with fixed rectilinear intrinsics. Supply both focal lengths in pixels or a horizontal and vertical field of view with `--fov-deg`. Both forms assume zero-based principal point (512, 384). It converts matched RGB corners to unit bearings and fits a proper 3D rotation by least squares on the directions. Starting with all matches, it runs up to five fits. Each refit uses corners whose last pixel error was at most the larger of two pixels and the median plus three median absolute deviations. The printed matrix acts on a source column vector in the framework camera axes. Both summary scores include every original match. The optional test pair uses the fitted matrix directly.
 
 From the repository root, replay the fit on the indoor training scan and score the outdoor validation scan:
 
@@ -117,3 +117,40 @@ For a point viewed from a common scanner center, the expected target/source rang
 | val / indoors | 00019 / 00183 | 040_000 → 060_000 | 31 | 19 | 4.150% | 0.499% |
 
 These measurements favor axial depth at the sampled textured corners at elevation field 000. A pixel of registration error near a depth discontinuity can select a different surface. A common scale factor cancels from the ratios, so absolute units still require independent evidence. Release-specific intrinsics and the pixel-center convention also remain open.
+
+## Checking the published fields of view
+
+The local `intrinsics.txt` and the authors’ devkit file at commit `3642aee` have identical bytes (SHA-256 `ba3c845f0ca40173196bcdf8ce66b03be431840b077665bf85172f156b930b02`). This identifies a public source for the note. The extraction's archive version and acquisition history remain unknown. An author also confirms that crops from a scan share an optical center and that the filenames encode azimuth and elevation. [Devkit calibration](https://github.com/diode-dataset/diode-devkit/blob/3642aee3cfa23ab842feb26f8baaa9cdfd6fb852/intrinsics.txt), [author’s explanation of scan pose](https://github.com/diode-dataset/diode-devkit/issues/4#issuecomment-565093631).
+
+A devkit issue reporter estimated a 42.3° × 32.4° field of view by fitting surfaces assumed to meet at right angles. We tested this independent estimate and the paper’s 60° × 45° angles using RGB registration alone. For a nominal symmetric rectilinear field spanning the native grid, the diagnostic uses `fx = 512 / tan(horizontal_angle / 2)` and `fy = 384 / tan(vertical_angle / 2)`, with angles in radians for the tangent. The test holds the principal point fixed at (512, 384). [Issue reporter’s measurement](https://github.com/diode-dataset/diode-devkit/issues/20), [technical report, section 3.2](https://arxiv.org/pdf/1908.00463).
+
+On 2026-12-01 we fitted one rotation per candidate using the 31 training matches above. For each validation domain we then used the next scan after the previously tested scan, taking its first available horizontal +20 pair at elevation field 000. All matched RGB corners count in the score.
+
+| Validation domain, scene/scan | Source → target | Matches | 60° × 45° median error | Within 2 px | 42.3° × 32.4° median error | Within 2 px |
+|---|---|---:|---:|---:|---:|---:|
+| Indoor, 00020/00184 | 050_000 → 070_000 | 22 | 5.83 px | 0/22 | 0.52 px | 22/22 |
+| Outdoor, 00022/00194 | 030_000 → 050_000 | 101 | 6.19 px | 12/101 | 0.49 px | 98/101 |
+
+The narrower angles predict matched corners more closely on both scans. Nearby focal lengths can produce similar results. The pixel-center convention, exact release calibration, crop-generation code and absolute depth scale remain open.
+
+To replay from the checkout with the configured extraction:
+
+```bash
+export XDG_CACHE_HOME=/tmp/mdda-session-cache OPENBLAS_NUM_THREADS=1
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors"
+indoor="$raw/val/val/indoors/scene_00020/scan_00184/00020_00184_indoors"
+outdoor="$raw/val/val/outdoor/scene_00022/scan_00194/00022_00194_outdoor"
+for angles in "60 45" "42.3 32.4"; do
+  read -r h v <<< "$angles"
+  for pair in indoor outdoor; do
+    if [[ $pair == indoor ]]; then
+      a="${indoor}_050_000.png"; b="${indoor}_070_000.png"
+    else
+      a="${outdoor}_030_000.png"; b="${outdoor}_050_000.png"
+    fi
+    micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py \
+      "${train}_100_000.png" "${train}_120_000.png" fit-3d --fov-deg "$h" "$v" --test-pair "$a" "$b"
+  done
+done
+```

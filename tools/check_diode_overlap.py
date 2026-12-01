@@ -137,6 +137,18 @@ def fit_axis_rotation(source, target, axis):
     return best
 
 
+def focals_from_fov(horizontal, vertical):
+    """Convert full, symmetric rectilinear FOV angles on the 1024 × 768 DIODE grid."""
+    angles = np.array([horizontal, vertical], dtype=np.float64)
+    if not ((angles > 0) & (angles < 180)).all():
+        raise ValueError("Both field-of-view angles must be between 0 and 180 degrees")
+    with np.errstate(over="ignore", divide="ignore"):
+        focal = np.array([512, 384]) / np.tan(np.deg2rad(angles) / 2)
+    if not np.isfinite(focal).all():
+        raise ValueError("Field of view gives an unrepresentable focal length")
+    return tuple(focal)
+
+
 def _unit_bearings(pixels, fx, fy):
     """Rectilinear DIODE hypothesis with principal point (512, 384)."""
     if not np.isfinite([fx, fy]).all() or min(fx, fy) <= 0:
@@ -228,10 +240,12 @@ if __name__ == "__main__":
     parser.add_argument("first", type=Path)
     parser.add_argument("second", type=Path)
     parser.add_argument("axis", choices=("yaw", "pitch", "fit-3d"),
-                        help="single rotation axis, or fit a 3D rotation at fixed --fx and --fy")
+                        help="single rotation axis, or fit a 3D rotation with --fx and --fy or --fov-deg")
     parser.add_argument("angle", type=float, nargs="?", help="signed source-to-target ray rotation in degrees")
     parser.add_argument("--fx", type=float, help="horizontal focal length (default 886.81)")
     parser.add_argument("--fy", type=float, help="vertical focal length (default 927.06)")
+    parser.add_argument("--fov-deg", type=float, nargs=2, metavar=("HORIZONTAL", "VERTICAL"),
+                        help="specify fit-3d intrinsics as full rectilinear fields of view in degrees")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--fit-rotation", action="store_true",
                       help="estimate the active focal length and rotation using only RGB matches")
@@ -242,12 +256,20 @@ if __name__ == "__main__":
     parser.add_argument("--compare-depth", action="store_true",
                         help="compare range and axial depth at registered --test-pair RGB corners")
     args = parser.parse_args()
+    if args.fov_deg is not None:
+        if args.axis != "fit-3d" or args.fx is not None or args.fy is not None:
+            parser.error("--fov-deg requires fit-3d and cannot be combined with --fx or --fy")
+        try:
+            args.fx, args.fy = focals_from_fov(*args.fov_deg)
+        except ValueError as exc:
+            parser.error(str(exc))
+        print(f"FOV hypothesis: fx={args.fx:.3f} px, fy={args.fy:.3f} px")
     if args.compare_depth and (args.axis != "fit-3d" or not args.test_pair):
         parser.error("--compare-depth requires fit-3d and --test-pair")
     if args.axis == "fit-3d":
         if (args.fx is None or args.fy is None or args.angle is not None
                 or args.fit_rotation or args.rgb_matches):
-            parser.error("fit-3d requires --fx and --fy and takes no angle or single-axis mode")
+            parser.error("fit-3d requires --fx and --fy or --fov-deg and takes no angle or single-axis mode")
         try:
             a, b = rgb_matches(args.first, args.second)
             rotation, errors = fit_rotation_3d(a, b, args.fx, args.fy)

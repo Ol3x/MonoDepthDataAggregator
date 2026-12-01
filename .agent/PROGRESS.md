@@ -1,5 +1,9 @@
 # Persistent development log
 
+## DIODE field of view — 2026-12-01
+
+Started from clean HEAD `793c460` with no interrupted implementation. Verified the calibration note's SHA-256 against the pinned public devkit. Added and tested a read-only FOV input to the RGB diagnostic. Two new transfer scans favored the independently reported narrower angles. Six configured raw roots were readable. RDR2's raw directory remained absent, and structured3D and irs remain unconfigured. For recovery inspect `git diff HEAD` and rerun the documented comparisons and suite. No dataset writes or conversion state to recover.
+
 ## DIODE matched depth recovery — 2026-12-01
 
 HEAD `1095d58` had a staged, interrupted `--compare-depth` implementation, with no other pending changes. Preserved that index entry. Completed the diagnostic with regression coverage, real measurements and documentation. Six configured raw roots were readable. RDR2's raw directory remained absent, with the intended device unresolved. structured3D and irs remain unconfigured. No dataset writes. For recovery inspect `git diff HEAD` to see the staged implementation and the working-tree additions together, then replay the commands in USER_REVIEW.md and QUALITY.md.

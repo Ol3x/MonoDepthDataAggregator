@@ -1,5 +1,25 @@
 # Human Evaluation and Feedback
 
+## DIODE field of view — 2026-12-01
+
+The earlier question about the intrinsics note now has a public reference. The local file matches the authors’ devkit byte for byte. Its acquisition history and applicability to the extracted crops remain unknown. The diagnostic accepts horizontal and vertical angles directly. On two new validation scans, the narrower angles from devkit issue #20 gave median errors near half a pixel. Metric conversion remains gated.
+
+Optional replay from the checkout with the configured DIODE extraction, already verified:
+
+```bash
+export XDG_CACHE_HOME=/tmp/mdda-session-cache OPENBLAS_NUM_THREADS=1
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors"
+val="$raw/val/val/indoors/scene_00020/scan_00184/00020_00184_indoors"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py \
+  "${train}_100_000.png" "${train}_120_000.png" fit-3d --fov-deg 42.3 32.4 \
+  --test-pair "${val}_050_000.png" "${val}_070_000.png"
+```
+
+Expect 22/22 transfer matches within two pixels and a median error of 0.52 px. The [full comparison](../docs/datasets/diode.md#checking-the-published-fields-of-view) includes the broader angles, outdoor scan, provenance and limitations. The existing RDR2 device question and configuration instructions still apply.
+
+Feedback:
+
 ## DIODE matched depth — 2026-12-01
 
 The read-only overlap tool now compares range and axial depth using source-valid RGB correspondences. All three sampled scans favored axial depth. Absolute units and release calibration remain unresolved. The earlier request for the origin of the intrinsics note remains open. [Measurement details](../docs/datasets/diode.md#testing-axial-depth-against-range-at-matched-corners)

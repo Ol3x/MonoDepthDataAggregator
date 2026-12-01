@@ -1,5 +1,9 @@
 # Living development plan
 
+## DIODE field of view — 2026-12-01
+
+Verified the local note against the authors’ devkit and compared its field of view with an independent room-corner estimate. The narrower estimate transferred to two further validation scans. Keep metric publication gated on release calibration and absolute units. A source generator, a release-linked metric reference or a known physical distance could advance these gates. Further same-center RGB comparisons alone cannot establish scale. [Evidence](../docs/datasets/diode.md#checking-the-published-fields-of-view)
+
 ## DIODE matched depth — 2026-12-01
 
 Completed the planned depth-quantity check on three transfer pairs. The tested returns favor axial depth. Before enabling metric conversion, seek release-specific evidence for absolute units, intrinsics and crop generation. Extending the same ratio test cannot establish absolute scale. [Measurements](../docs/datasets/diode.md#testing-axial-depth-against-range-at-matched-corners)
