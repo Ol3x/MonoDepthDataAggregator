@@ -248,68 +248,21 @@ using it. The draft writer holds the verified directory open and checks mounts
 at the exact archive path. Other nested mounts can coexist with a flat archive
 write. Run the legacy scripts only as reference material.
 
-## Browse published samples
+## Curate and visualize all standardized datasets
 
-From the checkout, list published Hypersim samples by release, scene and
-camera. Omit the scene and camera arguments to list the full dataset.
-
-```bash
-micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 cam_00
-```
-
-Copy the indented source ID to open the frame in the linked RGB, metric
-range and point-cloud preview. This requires an interactive display.
+From the repository checkout, launch the desktop curation and visualization
+application with one command:
 
 ```bash
-micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 cam_00 \
-    --open 'evermotion_dataset/scenes/ai_001_001/images/scene_cam_00_final_hdf5/frame.0000.color.hdf5'
+micromamba run -n monodepth-data-aggregator python -m mdda
 ```
 
-The command reads metadata from ZIP files directly under the configured
-`std` directory. It reports unreadable metadata on stderr and continues
-listing usable records. Sample arrays are read when a frame is opened.
-Pass `--release` if a source ID appears in multiple releases. Each invocation
-scans the directory, and listing holds the matching metadata records in
-memory for sorting.
-
-## Save choices in a curation project
-
-Run these commands from the checkout on Linux. Use an existing project
-directory outside the configured dataset directories. A new project starts
-with every sample excluded unless its default policy is changed in the
-curation window. Exact sample and hierarchy rules override that fallback.
-
-```bash
-project_dir=$(mktemp -d)
-project="$project_dir/keep.json"
-micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --project "$project" --select
-micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim ai_001_001 --project "$project" --exclude
-micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --project "$project"
-```
-
-The sample in `ai_001_001` displays `[ ]`. Change `--exclude` to
-`--clear` to remove the scene rule and inherit the dataset selection.
-The same positional hierarchy arguments work for camera or deeper groups.
-For a sample edit, omit the positional hierarchy and pass both
-`--release 'Hypersim public image release (ICCV 2021)'` and
-`--sample SOURCE_ID`, using the source ID printed beneath the release and
-hierarchy headings. Use a different project file for an independent selection.
-
-An exact sample rule takes precedence. Otherwise the longest matching
-hierarchy prefix wins, with release-specific rules winning ties. A dataset
-rule supplies the next fallback, followed by the project default inclusion
-policy. Group rules also apply to matching archives published later. Project
-edits save rules without scanning the catalog. Listing evaluates those rules
-against the current catalog. Project edits never write standardized archives.
-
-### Curate with the desktop viewer
-
-From the checkout on a desktop with Tk, Matplotlib and OpenGL available, open
-the same project in the graphical browser.
-
-```bash
-micromamba run -n monodepth-data-aggregator python -m ds_utils.browse hypersim --gui --project "$project"
-```
+With the `monodepth-data-aggregator` environment already activated, the same
+command is `python -m mdda`. It reads the local `config_local.py`, scans every
+configured dataset's `std` folder, and opens all published samples in one GUI.
+Missing `std` folders are skipped. It stores the persistent selection project
+at `projects/curation.json`, which is local and ignored by version control. The
+desktop needs Tk, Matplotlib and OpenGL; these are included in `environment.yml`.
 
 Expand the release, scene and camera rows to find published frames. Use
 the arrow keys to move through the tree or click a row. Group rows show
@@ -329,9 +282,9 @@ point cloud in Polyscope. It includes every pixel with valid geometry, opens
 facing forward along the camera axis, and uses +X right and +Y down. Drag to
 rotate and inspect the point cloud.
 
-The viewer opens one dataset and one project at a time. It scans metadata
-at startup and builds a tree of all published entries. Reopen it to pick
-up newly published frames or project edits made in another session.
+The tree contains every published sample across datasets. Project rules remain
+scoped to their dataset. Reopen `mdda` to pick up newly published frames or
+project edits made in another session.
 
 On Linux, if the desktop text remains tiny, install the Xft build of Tk in
 the project environment and reopen the viewer. This build supports scalable

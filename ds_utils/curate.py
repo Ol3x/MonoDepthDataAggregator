@@ -62,7 +62,7 @@ _GALLERY_PAGE_SIZE = 3
 
 
 class _CurationWindow:
-    def __init__(self, root, dataset, samples, project, rules, default_include, protected_roots, open_sample):
+    def __init__(self, root, datasets, project, rules, default_include, protected_roots, open_sample):
         self.root = root
         self.project = project
         self.rules = rules
@@ -80,7 +80,7 @@ class _CurationWindow:
         self.gallery_axes = {}
         self.gallery_pending = set()
 
-        root.title(f"Curate {dataset} — {project}")
+        root.title(f"Curate all datasets — {project}")
         root.geometry(_single_monitor_geometry())
         root.minsize(800, 460)
         for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
@@ -206,13 +206,15 @@ class _CurationWindow:
         self.canvas.mpl_connect("key_press_event", key_press_handler)
         self.canvas.mpl_connect("button_press_event", self._open_gallery_sample)
         self.gallery_samples = []
+        self.gallery_dataset = {}
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
 
-        dataset_row = self._populate(dataset, samples)
+        dataset_rows = [self._populate(dataset, samples) for dataset, samples in sorted(datasets.items())]
         self._refresh_counts()
         self.tree.bind("<<TreeviewSelect>>", self._render_selection)
-        self.tree.selection_set(dataset_row)
-        self.tree.focus(dataset_row)
+        first_row = dataset_rows[0]
+        self.tree.selection_set(first_row)
+        self.tree.focus(first_row)
         self.tree.focus_set()
         root.bind("<Map>", self._set_initial_sash, add="+")
         root.after(300, self._set_initial_sash)
@@ -349,6 +351,7 @@ class _CurationWindow:
             self.open_3d_button.state(["disabled"])
             self.gallery_single_sample = True
             self.gallery_samples = [sample]
+            self.gallery_dataset[sample] = self.scopes[row].dataset
             self.detail.configure(text=f"{sample.source_id}\n2D sample views")
             self._draw_scene_gallery()
             self.canvas.draw_idle()
@@ -363,9 +366,11 @@ class _CurationWindow:
         )
         self.gallery_samples = [
             candidate for candidate in self.samples.values()
-            if (scope.release is None or candidate.release == scope.release)
+            if self.scopes[self.sample_rows[candidate]].dataset == scope.dataset
+            and (scope.release is None or candidate.release == scope.release)
             and candidate.hierarchy[:len(scope.hierarchy)] == scope.hierarchy
         ] if scope else []
+        self.gallery_dataset.update({candidate: scope.dataset for candidate in self.gallery_samples})
         self.detail.configure(text=f"{caption}\nScene samples · select a row to inspect its 2D views.")
         self._draw_scene_gallery()
         self.canvas.draw_idle()
@@ -448,7 +453,7 @@ class _CurationWindow:
 
     def _load_gallery_sample(self, results, generation, index, sample):
         try:
-            result = self.open_sample(sample)
+            result = self.open_sample(self.gallery_dataset[sample], sample)
             error = None
         except (OSError, RuntimeError, ValueError) as exc:
             result = None
@@ -594,14 +599,14 @@ class _CurationWindow:
         self.notice.configure(text=f"Uncurated samples will {policy} by default")
 
 
-def show_curation(dataset, samples, project, rules, default_include, protected_roots, *, open_sample):
-    """Run a desktop session over one published dataset and one project."""
+def show_curation(datasets, project, rules, default_include, protected_roots, *, open_sample):
+    """Run a desktop session over all published datasets and one project."""
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         raise ValueError(f"Graphical curation needs a desktop display ({exc})") from exc
     try:
-        window = _CurationWindow(root, dataset, samples, project, rules, default_include, protected_roots, open_sample)
+        window = _CurationWindow(root, datasets, project, rules, default_include, protected_roots, open_sample)
         root.protocol("WM_DELETE_WINDOW", root.quit)
         root.mainloop()
     finally:

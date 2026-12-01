@@ -82,12 +82,12 @@ def read_published_preview(sample, dataset):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("dataset", help="dataset name from config_local.py")
+    parser.add_argument("dataset", nargs="?", help="dataset name from config_local.py (omit for all datasets in GUI mode)")
     parser.add_argument("hierarchy", nargs="*", help="optional hierarchy prefix, one argument per level")
     parser.add_argument("--release", help="only list or open samples from this release")
     parser.add_argument("--open", dest="source_id", help="preview this exact source ID")
     parser.add_argument("--project", type=Path, help="project selection JSON file")
-    parser.add_argument("--gui", action="store_true", help="open the full dataset for graphical curation")
+    parser.add_argument("--gui", action="store_true", help="open all configured datasets for graphical curation")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--select", action="store_const", dest="edit", const="select")
     action.add_argument("--exclude", action="store_const", dest="edit", const="exclude")
@@ -100,9 +100,11 @@ def main():
         parser.error("--sample requires a selection edit")
     if args.gui and (
         args.project is None or args.edit or args.source_id is not None
-        or args.hierarchy or args.release is not None
+        or args.hierarchy or args.release is not None or args.dataset is not None
     ):
-        parser.error("--gui requires --project and a dataset without filters or terminal actions")
+        parser.error("--gui requires --project and no dataset filters or terminal actions")
+    if not args.gui and args.dataset is None:
+        parser.error("a dataset is required outside --gui mode")
 
     def report_error(path, error):
         print(f"Browse {path}: {error}", file=sys.stderr)
@@ -110,7 +112,12 @@ def main():
     try:
         from config import dataset_paths
 
-        root = dataset_paths[args.dataset]["std"]
+        if args.gui:
+            dataset_roots = {
+                dataset: paths["std"] for dataset, paths in dataset_paths.items()
+            }
+        else:
+            dataset_roots = {args.dataset: dataset_paths[args.dataset]["std"]}
         prefix = tuple(args.hierarchy)
         protected_roots = tuple(
             path for paths in dataset_paths.values() for path in paths.values()
@@ -121,23 +128,37 @@ def main():
             update_rule(args.project, scope, value, protected_roots=protected_roots)
             return
         rules, default_include = read_project(args.project) if args.project is not None else (None, False)
-        samples = [
-            sample for sample in published_samples(root, args.dataset, report_error=report_error)
-            if sample.hierarchy[:len(prefix)] == prefix
-            and (args.release is None or sample.release == args.release)
-            and (args.source_id is None or sample.source_id == args.source_id)
-        ]
+        samples_by_dataset = {}
+        for dataset, root in dataset_roots.items():
+            try:
+                samples = list(published_samples(root, dataset, report_error=report_error))
+            except FileNotFoundError:
+                if args.gui:
+                    continue
+                raise
+            if not args.gui:
+                samples = [
+                    sample for sample in samples
+                    if sample.hierarchy[:len(prefix)] == prefix
+                    and (args.release is None or sample.release == args.release)
+                    and (args.source_id is None or sample.source_id == args.source_id)
+                ]
+            if samples:
+                samples_by_dataset[dataset] = sorted(
+                    samples, key=lambda item: (item.release, item.hierarchy, item.source_id)
+                )
+        samples = [sample for group in samples_by_dataset.values() for sample in group]
         if not samples:
             raise ValueError("no matching published samples")
-        samples.sort(key=lambda item: (item.release, item.hierarchy, item.source_id))
         if args.gui:
             from .curate import show_curation
 
             show_curation(
-                args.dataset, samples, args.project, rules, default_include, protected_roots,
-                open_sample=lambda sample: read_published_preview(sample, args.dataset),
+                samples_by_dataset, args.project, rules, default_include, protected_roots,
+                open_sample=lambda dataset, sample: read_published_preview(sample, dataset),
             )
             return
+        samples = samples_by_dataset[args.dataset]
         if args.source_id is not None:
             if len(samples) != 1:
                 raise ValueError("source ID matches multiple releases; specify --release")
@@ -158,7 +179,16 @@ def main():
                 status = "[x] " if selected else "[ ] "
             print(f"  {status}{sample.source_id}")
     except (BadZipFile, EOFError, ImportError, KeyError, OSError, ValueError, StoragePreflightError) as exc:
-        parser.exit(1, f"Browse {args.dataset}: {exc}\n")
+        parser.exit(1, f"Browse {args.dataset or 'all datasets'}: {exc}\n")
+
+
+def launch_gui():
+    """Launch the all-dataset curation GUI using the local project file."""
+    project_dir = Path("projects")
+    project_dir.mkdir(exist_ok=True)
+    project = project_dir / "curation.json"
+    sys.argv = [sys.argv[0], "--gui", "--project", str(project)]
+    main()
 
 
 if __name__ == "__main__":

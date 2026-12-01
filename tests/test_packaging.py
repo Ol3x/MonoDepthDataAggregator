@@ -27,7 +27,7 @@ class PackagingTests(unittest.TestCase):
             if path.name != "ds_utils.py"
         }
         inputs = {
-            "LICENSE", "MANIFEST.in", "README.md", "config.py", "config_local.example.py",
+            "LICENSE", "MANIFEST.in", "README.md", "mdda.py", "config.py", "config_local.example.py",
             "environment.yml", "pyproject.toml", "tools/check_diode_overlap.py", *modules,
             *(str(path.relative_to(ROOT)) for path in ROOT.glob("docs/**/*.md")),
             *(str(path.relative_to(ROOT)) for path in ROOT.glob("tests/test_*.py")),

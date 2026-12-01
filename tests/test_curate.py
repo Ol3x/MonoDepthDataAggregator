@@ -119,8 +119,8 @@ class DesktopCurationTests(unittest.TestCase):
             root = tk.Tk()
             self.addCleanup(root.destroy)
             window = _CurationWindow(
-                root, "hypersim", samples, base / "project.json", {}, False, [],
-                lambda sample: browse.read_published_preview(sample, "hypersim"),
+                root, {"hypersim": samples}, base / "project.json", {}, False, [],
+                lambda dataset, sample: browse.read_published_preview(sample, dataset),
             )
             self.addCleanup(window.gallery_executor.shutdown)
             root.update()
@@ -162,10 +162,17 @@ class DesktopCurationTests(unittest.TestCase):
 
 
 class CurationArgumentsTests(unittest.TestCase):
-    def test_gui_requires_project_and_full_dataset(self):
-        for options in ([], ["room", "--project", "x"], ["--release", "one", "--project", "x"]):
-            with self.subTest(options=options), patch("sys.argv", ["browse", "hypersim", *options, "--gui"]):
+    def test_gui_requires_project_and_allows_omitted_dataset(self):
+        for options in ([], ["hypersim", "--project", "x"], ["--release", "one", "--project", "x"]):
+            with self.subTest(options=options), patch("sys.argv", ["browse", *options, "--gui"]):
                 with patch("sys.stderr") as errors, self.assertRaises(SystemExit) as caught:
                     browse.main()
                 self.assertEqual(caught.exception.code, 2)
                 self.assertIn("--gui requires --project", "".join(call.args[0] for call in errors.write.call_args_list))
+
+    def test_dataset_required_outside_gui(self):
+        with patch("sys.argv", ["browse"]):
+            with patch("sys.stderr") as errors, self.assertRaises(SystemExit) as caught:
+                browse.main()
+            self.assertEqual(caught.exception.code, 2)
+            self.assertIn("a dataset is required", "".join(call.args[0] for call in errors.write.call_args_list))
