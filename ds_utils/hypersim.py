@@ -59,6 +59,79 @@ def _calibrated_rays(shape, matrix):
     return directions / np.linalg.norm(directions, axis=-1, keepdims=True)
 
 
+def _infer_projective_rays(shape, observed_rays, rendered, *, tolerance=0.002):
+    """Infer a per-frame projective ray map, validated on held-out pixels."""
+    height, width = shape
+    flat_indices = np.flatnonzero(rendered)
+    heldout_mask = flat_indices % 5 == 0
+    training = flat_indices[~heldout_mask]
+    validation = flat_indices[heldout_mask]
+    if len(training) < 32 or len(validation) < 8:
+        raise ValueError("Not enough rendered pixels to infer calibrated rays")
+
+    training = training[np.linspace(
+        0, len(training) - 1, min(20_000, len(training)), dtype=np.int64
+    )]
+
+    def coordinates(indices):
+        row, col = indices // width, indices % width
+        return np.column_stack((
+            2 * (col + 0.5) / width - 1,
+            1 - 2 * (row + 0.5) / height,
+            np.ones(len(indices)),
+        ))
+
+    observed = observed_rays.reshape(-1, 3)
+    points = coordinates(training)
+    directions = observed[training].astype(np.float64)
+    equations = np.zeros((2 * len(training), 9), dtype=np.float64)
+    equations[0::2, :3] = directions[:, 2, None] * points
+    equations[0::2, 6:] = -directions[:, 0, None] * points
+    equations[1::2, 3:6] = directions[:, 2, None] * points
+    equations[1::2, 6:] = -directions[:, 1, None] * points
+    _, singular_values, right = np.linalg.svd(equations, full_matrices=False)
+    if singular_values[-2] <= singular_values[0] * 1e-10:
+        raise ValueError("Rendered directions do not determine a projective ray map")
+    matrix = right[-1].reshape(3, 3)
+    if np.linalg.matrix_rank(matrix) != 3:
+        raise ValueError("Inferred projective ray map is singular")
+
+    indices = np.arange(height * width)
+    predicted = coordinates(indices) @ matrix.T
+    lengths = np.linalg.norm(predicted, axis=1)
+    if not np.all(np.isfinite(lengths) & (lengths > 0)):
+        raise ValueError("Inferred projective ray map has invalid pixel directions")
+    predicted /= lengths[:, None]
+    observed_rendered = observed[flat_indices].astype(np.float64)
+    if np.median(np.sum(predicted[flat_indices] * observed_rendered, axis=1)) < 0:
+        matrix = -matrix
+        predicted = -predicted
+
+    errors = np.linalg.norm(predicted[flat_indices] - observed_rendered, axis=1)
+    validation_errors = np.linalg.norm(
+        predicted[validation] - observed[validation].astype(np.float64), axis=1
+    )
+    maximum_error = float(np.max(errors))
+    validation_maximum = float(np.max(validation_errors))
+    if maximum_error > tolerance:
+        raise ValueError(
+            "Inferred projective ray map disagrees with rendered directions "
+            f"(maximum vector error {maximum_error:.6g} > {tolerance:g})"
+        )
+
+    fit = {
+        "method": "projective fit to camera-space directions from rendered world positions",
+        "coordinate_domain": "normalized pixel centers u=2*(col+0.5)/W-1, v=1-2*(row+0.5)/H",
+        "matrix_framework_axes": matrix.tolist(),
+        "training_pixels": int(len(training)),
+        "validation_pixels": int(len(validation)),
+        "validation_max_vector_error": validation_maximum,
+        "all_rendered_max_vector_error": maximum_error,
+        "acceptance_limit": tolerance,
+    }
+    return predicted.reshape(height, width, 3).astype(np.float32), fit
+
+
 def _standardize(color, world, depth, entities, orientation, center, scale, matrix=None):
     if depth.ndim != 2 or entities.shape != depth.shape or (
         color.shape != (*depth.shape, 3) or world.shape != color.shape
@@ -76,8 +149,6 @@ def _standardize(color, world, depth, entities, orientation, center, scale, matr
         raise ValueError("Unsupported HDR values or render entity IDs")
 
     rendered = entities != -1
-    if matrix is None and not rendered.all():
-        raise ValueError("Unrendered pixels require calibrated rays (--camera-parameters)")
 
     offsets = world[rendered].astype(np.float64) - center
     camera = np.linalg.solve(orientation, offsets.T).T
@@ -87,12 +158,16 @@ def _standardize(color, world, depth, entities, orientation, center, scale, matr
         raise ValueError("World positions cannot establish a ray at every pixel in this frame")
     rays = np.empty(world.shape, dtype=np.float32)
     rays[rendered] = camera / lengths[:, None]
+    inferred_fit = None
     if matrix is not None:
         calibrated = _calibrated_rays(depth.shape, matrix)
         agreement = np.linalg.norm(rays[rendered] - calibrated[rendered], axis=-1)
         if not rendered.any() or not np.all(agreement <= 0.002):
             raise ValueError("Calibration could not be verified against rendered directions")
         rays[~rendered] = calibrated[~rendered]
+    elif not rendered.all():
+        inferred, inferred_fit = _infer_projective_rays(depth.shape, rays, rendered)
+        rays[~rendered] = inferred[~rendered]
 
     measured = depth[rendered]
     if not np.all(np.isfinite(measured) & (measured > 0)):
@@ -114,7 +189,7 @@ def _standardize(color, world, depth, entities, orientation, center, scale, matr
         geometry_valid=rendered,
     )
     validate_sample_arrays(**arrays)
-    return arrays
+    return arrays, inferred_fit
 
 
 def load_frame(
@@ -153,7 +228,7 @@ def load_frame(
     matrix = None if camera_parameters is None else _calibration(
         camera_parameters, scene, depth.shape, scales[0]
     )
-    arrays = _standardize(
+    arrays, inferred_fit = _standardize(
         _read(raw, source),
         _read(raw, geometry / f"{stem}.position.hdf5"),
         depth,
@@ -180,6 +255,13 @@ def load_frame(
     if matrix is not None and not arrays["geometry_valid"].all():
         metadata["adapter_version"] = "2"
         metadata["preprocessing"]["unrendered_ray_matrix"] = matrix.tolist()
+    if inferred_fit is not None:
+        metadata["adapter_version"] = "3"
+        metadata["preprocessing"]["rays"] = (
+            "rendered world-position directions; unrendered directions from a "
+            "projective central map validated against rendered directions"
+        )
+        metadata["preprocessing"]["unrendered_ray_fit"] = inferred_fit
     return metadata, arrays
 
 

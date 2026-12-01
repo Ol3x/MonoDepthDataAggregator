@@ -343,11 +343,16 @@ micromamba run -n monodepth-data-aggregator python -m curate
 ```
 
 With the `monodepth-data-aggregator` environment already activated, the same
-command is `python -m curate`. It reads the local `config_local.py`, scans every
-configured dataset's `std` folder, and opens all published samples in one GUI.
-Missing `std` folders are skipped. It stores the persistent selection project
-at `projects/curation.json`, which is local and ignored by version control. The
-desktop needs Tk, Matplotlib and OpenGL; these are included in `environment.yml`.
+command is `python -m curate`. It reads the local `config_local.py` and opens
+the dataset hierarchy without enumerating every archive or creating a row for
+every sample. Releases and hierarchy branches load as you expand them, and
+samples load in bounded pages. Missing `std` folders are skipped. Existing
+archives without an indexed hierarchy are cataloged in the background; the
+window remains usable while that resumable work runs. New samples add their
+metadata during standardization. The curation index is kept with ignored local
+project state, separate from standardized data. The selection project is
+`projects/curation.json`. The desktop needs Tk, Matplotlib and OpenGL; these
+are included in `environment.yml`.
 
 Expand the release, scene and camera rows to find published frames. Use
 the arrow keys to move through the tree or click a row. Group rows show
@@ -367,9 +372,9 @@ point cloud in Polyscope. It includes every pixel with valid geometry, opens
 facing forward along the camera axis, and uses +X right and +Y down. Drag to
 rotate and inspect the point cloud.
 
-The tree contains every published sample across datasets. Project rules remain
-scoped to their dataset. Reopen `curate` to pick up newly published frames or
-project edits made in another session.
+The tree provides paged access to every published sample across datasets.
+Project rules remain scoped to their dataset. Reopen `curate` to pick up newly
+published frames or project edits made in another session.
 
 On Linux, if the desktop text remains tiny, install the Xft build of Tk in
 the project environment and reopen the viewer. This build supports scalable

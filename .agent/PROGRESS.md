@@ -1,5 +1,63 @@
 # Persistent development log
 
+## 2026-12-01 — Large-catalog curation startup
+
+- Replaced GUI startup's recursive archive scan and all-sample Treeview build with a paged SQLite hierarchy browser. Sample and scene previews now request bounded sample pages.
+- Newly published samples update their hierarchy index during the already-verified standardization write. Older identity catalogs are indexed in resumable background batches into ignored local project state; their source catalogs remain read-only during curation.
+- Supported-sample and completed-dataset counts did not change. On the configured 7,638-row catalog, cold project-cache startup reached the first Tk update in 406 ms and background indexing completed in 7.4 s; one stale Hypersim identity row points to a missing archive. A temporary 20-million-row SQLite fixture reached first Tk update in 213 ms, with 0.16–0.20 ms release, hierarchy and sample page queries. These synthetic rows establish query scaling only, not real-sample support.
+- All 114 tests passed in the Mamba environment with the desktop display enabled, including the updated lazy-tree and paging tests. The test suite also passed package construction with the new module included.
+
+## Current KPI snapshot — 2026-12-01
+
+- **Supported sample evidence:** 1,948 unique real samples directly audited:
+  1,449 NYU labeled, 100 iBims-1 core, 300 WMGStereo across three categories,
+  and 99 Hypersim (97 sequence frames plus two inferred-ray frames).
+- **Fully processed releases:** 2 (NYU labeled, 1,449/1,449; iBims-1 core,
+  100/100). This does not claim that broader iBims-1 releases are complete.
+- **Partial processing:** Hypersim has 6,088 published samples from 73,403
+  color-frame candidates; the stopped standardizer had traversed 6,500 when
+  checked. WMGStereo currently has no standardized outputs (163,396 raw frames
+  available). The configured output volume has about 10 TB free.
+- HAMMER and DIODE adapters remain scientifically gated; RDR2 raw is absent;
+  structured3D and irs remain unconfigured. See QUALITY.md for evidence and
+  uncertainties.
+
+## Fresh standardization replay — 2026-12-01
+
+Reordered the supported-dataset pass in `standardize.py` so the complete
+iBims-1 core and labeled NYU release are reached before the long Hypersim and
+WMGStereo catalogs. Re-ran `python -m standardize` against configured raw
+data. iBims-1 reported 100/100 already present; NYU was freshly published as
+1,449/1,449 and all 1,449 archives were independently reopened and compared
+array-for-array and provenance-for-provenance with fresh raw conversions.
+Hypersim replay is partial and resumable. Before adding the inferred-ray
+fallback, the first run traversed 2,500 candidates and left 1,951 samples.
+After the fallback was validated on real frames, the standardizer resumed;
+the latest inventory was 6,088 samples while it had traversed 6,500 candidates
+in the new pass. The optional camera-parameter CSV remains absent from the
+configured raw tree. The configured volume remained mounted read-write with
+about 10 TB free at the last check. WMGStereo has not yet been reached. If
+interrupted, rerun `python -m standardize`; existing identical samples are
+skipped and previously rejected Hypersim frames are retried.
+
+The user requested that work stop after the current polling action. The active
+standardization process was interrupted cleanly with Ctrl-C at 6,500/73,403
+Hypersim candidates; the atomic writer leaves completed archives reusable and
+the same command resumes from the catalog.
+
+The per-frame Hypersim failure printout obscured progress, so batch failures
+are now tallied by error and reported at dataset completion with up to three
+example source IDs per error class (also applied to other supported adapters).
+The first resumed pass reached 2,500 of 73,403 candidates before the ray-map
+improvement was developed; it has since been superseded by the resumable pass
+described above. Publication remains atomic and identity-addressed.
+
+Added periodic `successful`, `failed`, and `remaining` counts to later
+standardizer runs so interrupted work has a useful partial-status report; the
+two focused progress/failure-summary tests pass. A packaging check found the
+development README missing from source distributions; `MANIFEST.in` now
+includes `docs/development/*.md`, and the packaging regression passes.
+
 ## Three-command workflow and sequential catalog — 2026-12-01
 
 The user explicitly requested `python -m standardize`, `python -m wipe` and

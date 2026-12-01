@@ -4,6 +4,7 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 import re
+import sqlite3
 import sys
 from zipfile import BadZipFile
 from zlib import error as ZlibError
@@ -127,6 +128,26 @@ def main():
             update_rule(args.project, scope, value, protected_roots=protected_roots)
             return
         rules, default_include = read_project(args.project) if args.project is not None else (None, False)
+        if args.gui:
+            from .curate import show_curation
+            from .curation_catalog import CurationCatalog, curation_index_path
+
+            catalogs = {
+                dataset: CurationCatalog(
+                    root, dataset, curation_index_path(args.project, dataset, root)
+                )
+                for dataset, root in dataset_roots.items() if Path(root).is_dir()
+            }
+            if not catalogs:
+                raise ValueError("no configured standardized dataset directories are available")
+            show_curation(
+                catalogs, args.project, rules, default_include, protected_roots,
+                open_sample=lambda dataset, sample: read_published_preview(
+                    PublishedSample(sample.release, sample.hierarchy, sample.source_id, sample.path),
+                    dataset,
+                ),
+            )
+            return
         samples_by_dataset = {}
         for dataset, root in dataset_roots.items():
             try:
@@ -149,14 +170,6 @@ def main():
         samples = [sample for group in samples_by_dataset.values() for sample in group]
         if not samples:
             raise ValueError("no matching published samples")
-        if args.gui:
-            from .curate import show_curation
-
-            show_curation(
-                samples_by_dataset, args.project, rules, default_include, protected_roots,
-                open_sample=lambda dataset, sample: read_published_preview(sample, dataset),
-            )
-            return
         samples = samples_by_dataset[args.dataset]
         if args.source_id is not None:
             if len(samples) != 1:
@@ -177,7 +190,7 @@ def main():
                 )
                 status = "[x] " if selected else "[ ] "
             print(f"  {status}{sample.source_id}")
-    except (BadZipFile, EOFError, ImportError, KeyError, OSError, ValueError, StoragePreflightError) as exc:
+    except (BadZipFile, EOFError, ImportError, KeyError, OSError, sqlite3.Error, ValueError, StoragePreflightError) as exc:
         parser.exit(1, f"Browse {args.dataset or 'all datasets'}: {exc}\n")
 
 

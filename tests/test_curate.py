@@ -8,6 +8,8 @@ from unittest.mock import patch
 import numpy as np
 
 from ds_utils import browse
+from ds_utils.curation_catalog import CurationCatalog, register_published_sample
+from ds_utils.sharding import open_sample_catalog
 from ds_utils.writer import _archive_metadata
 
 
@@ -29,26 +31,31 @@ class DesktopCurationTests(unittest.TestCase):
             self._archive(catalog, "release A", ["room"], "view", write_arrays=True)
             self._archive(catalog, "release B", [], "view", write_arrays=False)
             missing = self._archive(catalog, "release B", [], "missing", write_arrays=True)
-            samples = sorted(
-                browse.published_samples(catalog, "hypersim", report_error=self.fail),
-                key=lambda sample: (sample.release, sample.source_id),
-            )
             missing.unlink()
             projects = base / "projects"
             projects.mkdir()
             project = projects / "keep.json"
             root = tk.Tk()
             self.addCleanup(root.destroy)
+            curation_catalog = CurationCatalog(catalog, "hypersim", projects / "catalog.sqlite3")
             window = _CurationWindow(
-                root, "hypersim", samples, project, {}, False, [catalog],
-                lambda sample: browse.read_published_preview(sample, "hypersim"),
+                root, {"hypersim": curation_catalog}, project, {}, False, [catalog],
+                self._open_preview,
             )
             root.update()
-            self.addCleanup(window.gallery_executor.shutdown)
+            self.addCleanup(window.close)
             tree = window.tree
             dataset, = tree.get_children()
             first, second = tree.get_children(dataset)
+            tree.item(first, open=True)
+            window._load_children(first)
+            root.update()
             room, = tree.get_children(first)
+            tree.item(room, open=True)
+            window._load_children(room)
+            tree.item(second, open=True)
+            window._load_children(second)
+            root.update()
             good, = tree.get_children(room)
             gone, corrupt = tree.get_children(second)
 
@@ -103,7 +110,7 @@ class DesktopCurationTests(unittest.TestCase):
             self.assertEqual(project.read_bytes(), b"broken project")
             self.assertEqual(tree.set(good, "included"), "No")
 
-    def test_dataset_gallery_pages_across_releases(self):
+    def test_release_gallery_pages_and_sample_navigation(self):
         import tkinter as tk
 
         from ds_utils.curate import _CurationWindow
@@ -111,38 +118,47 @@ class DesktopCurationTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             base = Path(directory)
             for i in range(7):
-                self._archive(base, "A" if i < 4 else "B", ["scene"], str(i), write_arrays=True)
-            samples = sorted(browse.published_samples(base, "hypersim", report_error=self.fail),
-                             key=lambda sample: sample.source_id)
+                self._archive(base, "A" if i < 4 else "B", [], str(i), write_arrays=True)
             root = tk.Tk()
             self.addCleanup(root.destroy)
+            catalog = CurationCatalog(base, "hypersim", base / "projects" / "catalog.sqlite3")
             window = _CurationWindow(
-                root, {"hypersim": samples}, base / "project.json", {}, False, [],
-                lambda dataset, sample: browse.read_published_preview(sample, dataset),
+                root, {"hypersim": catalog}, base / "project.json", {}, False, [],
+                self._open_preview,
             )
-            self.addCleanup(window.gallery_executor.shutdown)
+            self.addCleanup(window.close)
             root.update()
-            self.assertEqual(list(window.gallery_axes), samples[:3])
+            dataset, = window.tree.get_children()
+            release_a, _release_b = window.tree.get_children(dataset)
+            window.tree.selection_set(release_a)
+            window.tree.item(release_a, open=True)
+            window._load_children(release_a)
+            root.update()
+            first_page, more, cursor = catalog.samples("A", limit=3)
+            self.assertTrue(more)
+            self.assertEqual(list(window.gallery_axes), first_page)
             self.assertTrue(window.previous_page.instate(["disabled"]))
             window.next_page.invoke()
-            self.assertEqual(list(window.gallery_axes), samples[3:6])
-            window.next_page.invoke()
-            self.assertEqual(list(window.gallery_axes), samples[6:])
+            second_page, more, _ = catalog.samples("A", after=cursor, limit=3)
+            self.assertFalse(more)
+            self.assertEqual(list(window.gallery_axes), second_page)
             self.assertTrue(window.next_page.instate(["disabled"]))
-            self.assertEqual(window.page_label.cget("text"), "7–7 of 7")
+            self.assertEqual(window.page_label.cget("text"), "Page 2")
             window.previous_page.invoke()
-            self.assertEqual(list(window.gallery_axes), samples[3:6])
-            window.tree.selection_set(window.sample_rows[samples[-1]])
+            self.assertEqual(list(window.gallery_axes), first_page)
+            sample = next(sample for sample in catalog.samples("A", limit=1)[0])
+            window.tree.selection_set(window.sample_rows[sample])
             root.update()
             self.assertFalse(window.page_controls.winfo_ismapped())
-            self.assertEqual(list(window.gallery_axes), samples[6:])
+            self.assertEqual(list(window.gallery_axes), [sample])
 
     def _archive(self, catalog, release, hierarchy, source_id, *, write_arrays):
-        name, metadata = _archive_metadata({
+        details = {
             "dataset": "hypersim", "release": release, "source_id": source_id,
             "source_path": "test.hdf5", "hierarchy": hierarchy,
             "adapter_version": "1", "preprocessing": {},
-        })
+        }
+        name, metadata = _archive_metadata(details)
         path = catalog / "00" / "00" / "00" / "00" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         arrays = {}
@@ -154,7 +170,22 @@ class DesktopCurationTests(unittest.TestCase):
                 "geometry_valid": np.full((2, 2), True),
             }
         np.savez(path, metadata=np.asarray(metadata.decode("ascii")), **arrays)
+        relative = path.relative_to(catalog).as_posix()
+        with open_sample_catalog(catalog, recover=False) as connection:
+            ordinal = connection.execute("SELECT COALESCE(MAX(ordinal),-1)+1 FROM samples").fetchone()[0]
+            connection.execute(
+                "INSERT INTO samples(sample_name,relative_path,ordinal) VALUES (?,?,?)",
+                (name, relative, ordinal),
+            )
+        register_published_sample(catalog, name, relative, details)
         return path
+
+    @staticmethod
+    def _open_preview(dataset, sample):
+        published = browse.PublishedSample(
+            sample.release, sample.hierarchy, sample.source_id, sample.path
+        )
+        return browse.read_published_preview(published, dataset)
 
 
 class CurationArgumentsTests(unittest.TestCase):

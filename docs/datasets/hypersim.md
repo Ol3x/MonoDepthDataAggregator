@@ -31,16 +31,23 @@ times `meters_per_asset_unit` within 0.2% plus 1 mm. The native grid is preserve
 without cropping, resizing or image flips. The adapter uses the authors'
 90th-percentile HDR tone mapping. [Source conventions](https://github.com/apple-aiml-research/ml-hypersim#coordinate-conventions) · [Tone mapping](https://github.com/apple-aiml-research/ml-hypersim/blob/main/code/python/tools/scene_generate_images_tonemap.py)
 
-The adapter reads a direction from each rendered world point. For frames
-with unrendered pixels (entity ID -1), supply the authors' per-scene camera
-parameter CSV with `--camera-parameters`. The adapter maps half-pixel centers
-in normalized image coordinates through the full `M_cam_from_uv` matrix
-and converts to framework axes. It checks grid size, scene scale and unit
-direction agreement with rendered positions (L2 difference at most 0.002).
-It then uses calibrated directions at unrendered pixels and records the
-matrix in preprocessing metadata. Geometry validity remains false there
-and range is NaN. Frames with no rendered geometry fail the direction
-agreement check. No sensor observation mask is assigned to synthetic surfaces.
+The adapter reads a direction from each rendered world point. If the authors'
+per-scene camera parameter CSV is supplied with `--camera-parameters`, the
+adapter maps half-pixel centers in normalized image coordinates through the
+full `M_cam_from_uv` matrix and converts to framework axes. It checks grid size,
+scene scale and unit-direction agreement with rendered positions (L2
+difference at most 0.002), then uses those calibrated directions at unrendered
+pixels.
+
+When that optional table is absent, the adapter can infer the same projective
+central ray map from rendered world-position directions and the released camera
+pose. It fits on at most 20,000 deterministic training pixels and checks the
+map on a spatially distributed 20% holdout. Every rendered direction must
+agree within the same 0.002 L2 limit; otherwise the frame is rejected. The fit
+matrix, training and validation counts, and measured residuals are recorded in
+sample metadata. In either path, geometry validity remains false at unrendered
+pixels and range is NaN. No sensor observation mask is assigned to synthetic
+surfaces.
 [Per-scene camera parameters](https://github.com/apple-aiml-research/ml-hypersim/tree/main/contrib/mikeroberts3000)
 
 ## Local validation
@@ -89,3 +96,15 @@ pixels. Frames 36 and 61 lack a released `depth_meters` file. Frame 39 was
 excluded because its published range and scaled camera-relative world
 positions differ by up to 2.065 mm (1.94% relative), exceeding the adapter's
 existing tolerance. The catalog now covers one scene and camera only.
+
+On 2026-12-01, the inferred-ray path was checked on real frames against the
+authors' calibration table, independently fetched from its official GitHub
+repository for this audit. For `ai_001_002/cam_00/frame.0009`, 786,431 of
+786,432 pixels were rendered; inferred rays differed from the author matrix by
+at most 0.00103 in unit-vector L2 distance, and the held-out fit residual was
+0.00101. For `ai_001_003/cam_00/frame.0036`, 749,129 pixels were rendered;
+the corresponding maxima were 0.000648 and 0.000704. Both are below the
+0.002 gate. A negative case, `ai_001_005/cam_01/frame.0024`, had 0.00367
+maximum disagreement with both the inferred map and the official matrix, so
+the existing gate correctly continues to reject it. These checks cover three
+frames and do not prove all cameras or frames meet the projective model.

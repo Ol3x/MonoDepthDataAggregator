@@ -33,7 +33,7 @@ def _catalog_path(root: Path) -> Path:
     return root / ".sample-catalog.sqlite3"
 
 
-def _catalog_connection(root: Path) -> sqlite3.Connection:
+def _catalog_connection(root: Path, *, recover: bool = True) -> sqlite3.Connection:
     database = _catalog_path(root)
     try:
         info = database.lstat()
@@ -48,6 +48,17 @@ def _catalog_connection(root: Path) -> sqlite3.Connection:
         "sample_name TEXT PRIMARY KEY, relative_path TEXT NOT NULL UNIQUE, "
         "ordinal INTEGER NOT NULL UNIQUE)"
     )
+    connection.executescript(
+        "CREATE TABLE IF NOT EXISTS curation_samples ("
+        "sample_name TEXT PRIMARY KEY,relative_path TEXT NOT NULL,release TEXT NOT NULL,"
+        "hierarchy_json TEXT NOT NULL,hierarchy_key TEXT NOT NULL,source_id TEXT NOT NULL);"
+        "CREATE INDEX IF NOT EXISTS curation_samples_page ON curation_samples(release,hierarchy_key,source_id);"
+        "CREATE TABLE IF NOT EXISTS curation_releases (release TEXT PRIMARY KEY,sample_count INTEGER NOT NULL,direct_count INTEGER NOT NULL);"
+        "CREATE TABLE IF NOT EXISTS curation_nodes (release TEXT NOT NULL,path_key TEXT NOT NULL,parent_key TEXT NOT NULL,label TEXT NOT NULL,hierarchy_json TEXT NOT NULL,sample_count INTEGER NOT NULL,direct_count INTEGER NOT NULL,PRIMARY KEY(release,path_key));"
+        "CREATE INDEX IF NOT EXISTS curation_nodes_children ON curation_nodes(release,parent_key,label);"
+        "CREATE TABLE IF NOT EXISTS curation_errors (sample_name TEXT PRIMARY KEY,relative_path TEXT NOT NULL,message TEXT NOT NULL);"
+        "CREATE TABLE IF NOT EXISTS curation_state (key TEXT PRIMARY KEY,value TEXT NOT NULL);"
+    )
     has_rows = connection.execute("SELECT 1 FROM samples LIMIT 1").fetchone() is not None
     if has_rows:
         earliest = connection.execute(
@@ -55,8 +66,13 @@ def _catalog_connection(root: Path) -> sqlite3.Connection:
         ).fetchone()[0]
         if not (root / earliest).is_file():
             connection.execute("DELETE FROM samples")
+            connection.execute("DELETE FROM curation_samples")
+            connection.execute("DELETE FROM curation_releases")
+            connection.execute("DELETE FROM curation_nodes")
+            connection.execute("DELETE FROM curation_errors")
+            connection.execute("DELETE FROM curation_state")
             has_rows = False
-    if not has_rows:
+    if not has_rows and recover:
         recovered = []
         for sample in root.rglob("*.npz"):
             relative = sample.relative_to(root)
@@ -109,9 +125,20 @@ def sample_name_for_identity(dataset: str, release: str, source_id: str) -> str:
 
 
 @contextmanager
-def open_sample_catalog(root: str | Path):
+def open_sample_catalog(root: str | Path, *, recover: bool = True, readonly: bool = False):
     """Open the persistent sample identity catalog for repeated lookups."""
-    connection = _catalog_connection(Path(root))
+    root = Path(root)
+    if readonly:
+        database = _catalog_path(root)
+        try:
+            info = database.lstat()
+        except FileNotFoundError:
+            raise FileNotFoundError(f"No sample catalog under {root}")
+        if not stat.S_ISREG(info.st_mode):
+            raise StoragePreflightError(f"Sample catalog must be a regular file: {database}")
+        connection = sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
+    else:
+        connection = _catalog_connection(root, recover=recover)
     try:
         with connection:
             yield connection
@@ -218,6 +245,10 @@ def allocate_sample_shard(
                     catalog.execute(
                         "INSERT INTO samples(sample_name, relative_path, ordinal) VALUES (?, ?, ?)",
                         (sample_name, relative_path, ordinal),
+                    )
+                    catalog.execute(
+                        "INSERT INTO curation_state(key,value) VALUES ('complete','0') "
+                        "ON CONFLICT(key) DO UPDATE SET value='0'"
                     )
                 else:
                     relative_path, ordinal = row

@@ -31,7 +31,7 @@ class HypersimGeometryTest(unittest.TestCase):
         return _standardize(
             self.color, self.world, self.depth, self.entities,
             self.orientation, self.center, 0.5,
-        )
+        )[0]
 
     def test_pose_axes_and_range(self):
         sample = self.convert()
@@ -52,17 +52,75 @@ class HypersimGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot establish a ray"):
             self.convert()
 
-    def test_rejects_unrendered_pixels_without_calibration(self):
+    def test_rejects_inference_from_too_few_rendered_pixels(self):
         self.entities[0, 2] = -1
-        with self.assertRaisesRegex(ValueError, "Unrendered pixels require calibrated rays"):
+        with self.assertRaisesRegex(ValueError, "Not enough rendered pixels"):
             self.convert()
+
+    def test_infers_projective_rays_for_unrendered_pixels(self):
+        height, width = 6, 8
+        row, col = np.indices((height, width))
+        uv = np.stack((
+            2 * (col + 0.5) / width - 1,
+            1 - 2 * (row + 0.5) / height,
+            np.ones((height, width)),
+        ), axis=-1)
+        matrix = np.array([[2, .2, .1], [.1, 1.5, -.05], [.02, -.03, 1]])
+        rays = uv @ matrix.T
+        rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+        range_m = np.full((height, width), 2.5, dtype=np.float32)
+        geometry_valid = np.ones((height, width), dtype=bool)
+        geometry_valid[0, 0] = False
+        geometry_valid[4, 5] = False
+        range_m[~geometry_valid] = np.nan
+        source_world = rays * range_m[..., None]
+        source_world *= (1, -1, -1)
+        entities = geometry_valid.astype(np.int32)
+        entities[~geometry_valid] = -1
+        color = np.full((height, width, 3), .5)
+
+        sample, fit = _standardize(
+            color, source_world, range_m, entities, np.eye(3), np.zeros(3), 1,
+        )
+
+        np.testing.assert_array_equal(sample["geometry_valid"], geometry_valid)
+        np.testing.assert_allclose(sample["rays"], rays, atol=1e-6)
+        self.assertEqual(fit["method"], "projective fit to camera-space directions from rendered world positions")
+        self.assertGreater(fit["validation_pixels"], 0)
+        self.assertLessEqual(fit["all_rendered_max_vector_error"], fit["acceptance_limit"])
+        self.assertTrue(np.isnan(sample["range_m"][~geometry_valid]).all())
+
+    def test_rejects_nonprojective_inferred_ray_map(self):
+        height, width = 6, 8
+        row, col = np.indices((height, width))
+        uv = np.stack((
+            2 * (col + 0.5) / width - 1,
+            1 - 2 * (row + 0.5) / height,
+            np.ones((height, width)),
+        ), axis=-1)
+        rays = uv + np.array([0, 0, 1])
+        rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+        range_m = np.full((height, width), 2.5, dtype=np.float32)
+        rendered = np.ones((height, width), dtype=bool)
+        rendered[0, 0] = False
+        range_m[~rendered] = np.nan
+        world = rays * range_m[..., None]
+        world *= (1, -1, -1)
+        world[1, 2, 0] += 1
+        entities = rendered.astype(np.int32)
+        entities[~rendered] = -1
+        with self.assertRaisesRegex(ValueError, "disagrees with rendered directions"):
+            _standardize(
+                np.full((height, width, 3), .5), world, range_m, entities,
+                np.eye(3), np.zeros(3), 1,
+            )
 
     def test_calibration_fills_directions_without_filling_depth(self):
         # For a 1 × 3 grid the horizontal centers are -2/3, 0, 2/3.
         # This shifted matrix gives framework vectors (-1, 1, 2),
         # (1, 1, 2), (3, 1, 2), before normalization.
         matrix = np.array([[3, 0, 1], [0, 1, -1], [0, 0, -2]])
-        sample = _standardize(
+        sample, _ = _standardize(
             self.color, np.array([[[-1, 1, 2], [np.nan] * 3, [3, 1, 2]]]),
             np.array([[np.sqrt(6), 99, np.sqrt(14)]]), np.array([[1, -1, 2]]),
             np.diag([1, -1, -1]), np.zeros(3), 1, matrix,

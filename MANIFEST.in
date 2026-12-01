@@ -1,3 +1,4 @@
 include config.py config_local.example.py environment.yml mdda.py standardize.py wipe.py curate.py
 include docs/sample-contract-v1.md docs/sample-contract-v2.md docs/datasets/*.md
+include docs/development/*.md
 include tools/check_diode_overlap.py

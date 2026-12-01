@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path, PurePosixPath
+import sqlite3
 import stat
 
 import numpy as np
@@ -213,4 +214,13 @@ def write_sample(
                         )
         except OSError as exc:
             raise SampleWriteError(f"Cannot write sample {output / name}: {exc}") from exc
+        try:
+            from .curation_catalog import register_published_sample
+
+            relative_path = (output / name).relative_to(Path(destination)).as_posix()
+            register_published_sample(destination, name, relative_path, metadata)
+        except (OSError, sqlite3.Error, ValueError):
+            # The archive is valid and committed. The background cataloger
+            # can fill an unavailable side index on a later curation launch.
+            pass
     return output / name

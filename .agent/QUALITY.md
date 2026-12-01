@@ -1,5 +1,88 @@
 # Quality and verification ledger
 
+## Large-catalog curation startup — 2026-12-01
+
+- Against the configured data roots, launched the real Tk curation window with
+  a cold project-side index. First Tk update took 406 ms; background metadata
+  indexing completed in 7.4 s for 7,637 readable archives. One Hypersim
+  identity row pointed to a missing NPZ and was retained as an index error.
+- Built a temporary synthetic SQLite catalog with 20,000,000 sample rows
+  (7.4 GiB). Release, hierarchy and three-sample keyset-page queries took
+  0.20 ms, 0.17 ms and 0.17 ms respectively; the Tk window reached its first
+  update in 213 ms. This measures catalog query/startup cost only and does not
+  count as real-data support or validate the NPZ backfill path at that scale.
+- `env MPLCONFIGDIR=/tmp/mdda-mpl-config MDDA_TEST_DESKTOP=1
+  .../bin/python -m unittest discover -s tests -v` passed all 114 tests,
+  including both desktop GUI tests and package construction. The local
+  environment Python was invoked directly because Micromamba's lock path was
+  unavailable. `git diff --check` and `compileall` also passed.
+- Supported-sample and fully processed dataset counts did not change. The
+  configured catalogs are backed by the local project cache; new standardized
+  samples write their hierarchy index into the already-verified sample catalog.
+
+## Hypersim inferred central ray map — 2026-12-01
+
+- Added a fail-closed fallback for frames with unrendered pixels and no local
+  author calibration CSV. It fits a 3×3 projective central ray map to at most
+  20,000 rendered world-position directions, reserves a deterministic 20%
+  spatial holdout, and requires every rendered direction to agree within the
+  existing 0.002 vector-distance threshold. The fitted matrix, pixel counts
+  and measured residuals are stored in that sample's preprocessing metadata.
+- The authors' calibration CSV was read from the official
+  [Hypersim repository](https://github.com/apple-aiml-research/ml-hypersim/blob/main/contrib/mikeroberts3000/metadata_camera_parameters.csv)
+  into `/tmp` for an independent comparison; no raw files changed. The
+  temporary comparison file's SHA-256 was
+  `0b40e0884ba2458e7bdcdbb27de46a4ec6eacbfbbb4ef0d70188d78098cebdc9`.
+  Fresh adapter conversions of `ai_001_002/cam_00/frame.0009` and
+  `ai_001_003/cam_00/frame.0036` used the inferred path. Maximum ray-map
+  differences from the authors' matrix were 0.00103 and 0.000648, while
+  held-out fit residuals were 0.00101 and 0.000704. Their valid masks and NaN
+  ranges were preserved.
+- Negative comparison: `ai_001_005/cam_01/frame.0024` has 0.00367 maximum
+  disagreement with the official matrix and 0.00360 with the inferred map;
+  both exceed the same threshold, so this frame remains rejected.
+- The combined focused run `python -m unittest tests.test_hypersim
+  tests.test_standardize tests.test_packaging -q` passed all 13 tests,
+  including recovery of a synthetic central projective map and rejection of
+  too few observations and a non-projective direction field.
+- The active standardization replay published inferred-ray archives for
+  `ai_001_002/cam_00/frame.0009` and `ai_001_003/cam_00/frame.0036`. Reopened
+  both through the canonical reader; every array and provenance field matched
+  fresh raw conversions exactly.
+- Rendered the first archive through the standard RGB, Euclidean-range and
+  full-resolution point-cloud preview. Visual inspection showed a coherent
+  room layout and 786,431 cloud points, with the single unrendered pixel kept
+  invalid.
+- The full standardizer was resumed. The Hypersim catalog reached 6,088
+  samples while the stopped pass had traversed 6,500 of 73,403 candidates;
+  this includes 4,137 additional archives beyond the prior interrupted pass.
+  This is partial processing and does not count as a completed dataset. The
+  1,449-frame NYU release and 100-frame iBims-1 core remain complete.
+- Following the user's request to stop, the active standardizer was
+  interrupted cleanly after its current progress poll. Atomic publication and
+  catalog identity make the next `python -m standardize` run resumable.
+- Added periodic `successful`, `failed`, and `remaining` counts to batch
+  progress output. Two focused tests verify the count arithmetic and bounded
+  failure examples. The source-distribution test initially exposed a missing
+  `docs/development/README-legacy-workflows.md`; added the development-doc
+  manifest entry, after which `tests.test_packaging` passed.
+
+## Fresh standardization replay — 2026-12-01
+
+- The standard `python -m standardize` pipeline confirmed the 100-sample
+  iBims-1 core catalog and freshly published all 1,449 configured NYU labeled
+  frames from raw data.
+- Reopened all 1,449 NYU archives and freshly regenerated each source frame.
+  Every archive's arrays, identity and provenance metadata matched exactly;
+  zero failures. This verifies the new publication run against raw data, not
+  only the earlier catalog.
+- Hypersim replay is ongoing and partial. At the latest inventory it contained
+  509 samples of 73,403 candidate color frames. Frame failures explicitly
+  include missing calibrated rays when unrendered pixels lack the optional
+  camera-parameter CSV and source range/world-position disagreement. No
+  tolerance was relaxed. WMGStereo had not yet been reached. These partial
+  catalogs do not count as fully processed datasets.
+
 ## WMGStereo representative integration — 2026-12-01
 
 - Inspected all three local categories and published 100 deterministically

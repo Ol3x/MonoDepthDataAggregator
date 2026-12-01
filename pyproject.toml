@@ -20,4 +20,4 @@ wmg-stereo = ["Pillow>=11"]
 preview = ["matplotlib>=3.8", "polyscope>=2.3"]
 
 [tool.setuptools]
-py-modules = ["standardize", "wipe", "curate", "ds_utils.geometry", "ds_utils.sample", "ds_utils.storage", "ds_utils.sharding", "ds_utils.sample_io", "ds_utils.writer", "ds_utils.hypersim", "ds_utils.ibims", "ds_utils.ibims_planes", "ds_utils.nyu", "ds_utils.wmg_stereo", "ds_utils.migrate_samples", "ds_utils.preview", "ds_utils.browse", "ds_utils.selection", "ds_utils.manifest", "ds_utils.aggregate", "ds_utils.curate", "ds_utils.polyscope_view"]
+py-modules = ["standardize", "wipe", "curate", "ds_utils.geometry", "ds_utils.sample", "ds_utils.storage", "ds_utils.sharding", "ds_utils.sample_io", "ds_utils.writer", "ds_utils.hypersim", "ds_utils.ibims", "ds_utils.ibims_planes", "ds_utils.nyu", "ds_utils.wmg_stereo", "ds_utils.migrate_samples", "ds_utils.preview", "ds_utils.browse", "ds_utils.selection", "ds_utils.manifest", "ds_utils.aggregate", "ds_utils.curate", "ds_utils.curation_catalog", "ds_utils.polyscope_view"]

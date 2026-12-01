@@ -20,8 +20,51 @@ from ds_utils.writer import write_sample
 
 
 _SUPPORTED = {"hypersim", "WMGStereo", "iBims-1", "NYU-Depth-V2"}
+# Finish small, already validated releases before the multi-hour catalogs. This
+# makes the standard workflow reach complete datasets sooner and remains
+# resumable if a later release is interrupted.
+_DATASET_ORDER = {"iBims-1": 0, "NYU-Depth-V2": 1, "hypersim": 2, "WMGStereo": 3}
 _HYPERSIM_RGB = re.compile(r"scene_(cam_[0-9]{2})_final_hdf5/frame\.([0-9]{4})\.color\.hdf5$")
 _MINIMUM_RESERVE = 1_000_000_000
+
+
+class _FailureTally:
+    """Keep batch failures countable without flooding the progress output."""
+
+    def __init__(self):
+        self.total = 0
+        self.groups = {}
+
+    def add(self, source_id, error):
+        self.total += 1
+        key = (type(error).__name__, str(error)[:200])
+        if key not in self.groups and len(self.groups) >= 20:
+            key = ("Other failures", "additional distinct failure messages")
+        count, examples = self.groups.get(key, (0, []))
+        if len(examples) < 3:
+            examples.append(source_id)
+        self.groups[key] = (count + 1, examples)
+
+    def report(self, dataset):
+        for (error_type, message), (count, examples) in self.groups.items():
+            print(
+                f"{dataset} failure summary: {count} {error_type}: {message}; "
+                f"examples: {', '.join(examples)}",
+                flush=True,
+            )
+
+    def __bool__(self):
+        return self.total > 0
+
+
+def _report_progress(dataset, done, total, failures):
+    successful = done - failures.total
+    remaining = total - done
+    print(
+        f"{dataset}: successful={successful}, failed={failures.total}, "
+        f"remaining={remaining} ({done}/{total} scanned)",
+        flush=True,
+    )
 
 
 def _mount_identity(destination: Path):
@@ -88,7 +131,7 @@ def _run_ibims(paths, raw_roots, mount):
     raw = paths["raw"]
     names = (raw / CORE / "imagelist.txt").read_text().split()
     done = 0
-    failures = []
+    failures = _FailureTally()
     release = "iBims-1 core raw (m1455541)"
     with open_sample_catalog(paths["std"]) as catalog:
         for name in names:
@@ -99,24 +142,24 @@ def _run_ibims(paths, raw_roots, mount):
             try:
                 metadata, arrays = load_frame(raw, name)
             except (OSError, KeyError, ValueError, RuntimeError) as exc:
-                failures.append((source_id, exc))
-                print(f"iBims-1 failed {source_id}: {type(exc).__name__}: {exc}", flush=True)
+                failures.add(source_id, exc)
                 done += 1
                 continue
             _publish(paths, raw_roots, mount, metadata, arrays)
             done += 1
             if done % 10 == 0:
-                print(f"iBims-1: {done}/{len(names)}", flush=True)
+                _report_progress("iBims-1", done, len(names), failures)
     print(f"iBims-1 complete: {done}/{len(names)}", flush=True)
     if failures:
-        raise RuntimeError(f"iBims-1 has {len(failures)} unstandardized source images")
+        failures.report("iBims-1")
+        raise RuntimeError(f"iBims-1 has {failures.total} unstandardized source images")
 
 
 def _run_nyu(paths, raw_roots, mount):
     from ds_utils.nyu import _open_labeled, _text, _load_frame
 
     done = 0
-    failures = []
+    failures = _FailureTally()
     release = "NYU Depth V2 labeled (1,449-frame release)"
     with _open_labeled(paths["raw"]) as (_, _, file), open_sample_catalog(paths["std"]) as catalog:
         for index in range(1449):
@@ -125,17 +168,17 @@ def _run_nyu(paths, raw_roots, mount):
                 try:
                     metadata, arrays = _load_frame(file, index)
                 except (OSError, KeyError, ValueError, RuntimeError) as exc:
-                    failures.append((source_id, exc))
-                    print(f"NYU-Depth-V2 failed {source_id}: {type(exc).__name__}: {exc}", flush=True)
+                    failures.add(source_id, exc)
                     done += 1
                     continue
                 _publish(paths, raw_roots, mount, metadata, arrays)
             done += 1
             if done % 100 == 0:
-                print(f"NYU-Depth-V2: {done}/1449", flush=True)
+                _report_progress("NYU-Depth-V2", done, 1449, failures)
     print(f"NYU-Depth-V2 complete: {done}/1449", flush=True)
     if failures:
-        raise RuntimeError(f"NYU-Depth-V2 has {len(failures)} unstandardized source frames")
+        failures.report("NYU-Depth-V2")
+        raise RuntimeError(f"NYU-Depth-V2 has {failures.total} unstandardized source frames")
 
 
 def _run_wmg(paths, raw_roots, mount):
@@ -145,7 +188,7 @@ def _run_wmg(paths, raw_roots, mount):
     selections = _image_paths(raw, _CATEGORIES)
     total = sum(map(len, selections.values()))
     done = 0
-    failures = []
+    failures = _FailureTally()
     release = "WMGStereo-150k"
     with open_sample_catalog(paths["std"]) as catalog:
         for category in _CATEGORIES:
@@ -155,17 +198,17 @@ def _run_wmg(paths, raw_roots, mount):
                     try:
                         metadata, arrays = load_frame(raw, image)
                     except (OSError, KeyError, ValueError, RuntimeError) as exc:
-                        failures.append((source_id, exc))
-                        print(f"WMGStereo failed {source_id}: {type(exc).__name__}: {exc}", flush=True)
+                        failures.add(source_id, exc)
                         done += 1
                         continue
                     _publish(paths, raw_roots, mount, metadata, arrays)
                 done += 1
                 if done % 100 == 0:
-                    print(f"WMGStereo: {done}/{total}", flush=True)
+                    _report_progress("WMGStereo", done, total, failures)
     print(f"WMGStereo complete: {done}/{total}", flush=True)
     if failures:
-        raise RuntimeError(f"WMGStereo has {len(failures)} unstandardized source frames")
+        failures.report("WMGStereo")
+        raise RuntimeError(f"WMGStereo has {failures.total} unstandardized source frames")
 
 
 def _hypersim_jobs(raw):
@@ -192,7 +235,7 @@ def _run_hypersim(paths, raw_roots, mount):
     total = len(jobs)
     release = "Hypersim public image release (ICCV 2021)"
     done = 0
-    failures = []
+    failures = _FailureTally()
     with open_sample_catalog(paths["std"]) as catalog:
         for scene, camera, frame in jobs:
             source_id = (Path("evermotion_dataset/scenes") / scene / "images" /
@@ -202,16 +245,16 @@ def _run_hypersim(paths, raw_roots, mount):
                     metadata, arrays = load_frame(raw, scene, camera, frame,
                                                   camera_parameters=camera_parameters)
                 except (OSError, KeyError, ValueError, ImportError, RuntimeError) as exc:
-                    failures.append((source_id, exc))
-                    print(f"Hypersim failed {source_id}: {type(exc).__name__}: {exc}", flush=True)
+                    failures.add(source_id, exc)
                 else:
                     _publish(paths, raw_roots, mount, metadata, arrays)
             done += 1
             if done % 100 == 0:
-                print(f"Hypersim: {done}/{total}", flush=True)
-    print(f"Hypersim complete: {done}/{total}; failures={len(failures)}", flush=True)
+                _report_progress("Hypersim", done, total, failures)
+    print(f"Hypersim complete: {done}/{total}; failures={failures.total}", flush=True)
     if failures:
-        raise RuntimeError(f"Hypersim has {len(failures)} unstandardized source frames")
+        failures.report("Hypersim")
+        raise RuntimeError(f"Hypersim has {failures.total} unstandardized source frames")
 
 
 def main():
@@ -231,6 +274,8 @@ def main():
             blockers.append(f"{name}: no scientifically validated standardization adapter")
         else:
             supported.append((name, paths))
+
+    supported.sort(key=lambda item: _DATASET_ORDER[item[0]])
 
     for name, paths in supported:
         try:
