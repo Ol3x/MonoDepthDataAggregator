@@ -12,46 +12,44 @@ Independently identify and implement improvements that maximize the project's sc
 
 Evaluate development progress primarily against three metrics.
 
-### 1. Number of correctly standardized samples
+### 1. Number of supported samples
 
-Maximize the total number of unique, scientifically valid standardized samples across available datasets.
+Maximize the total number of unique real samples that the current framework can correctly standardize, visualize, curate and aggregate.
 
-A sample counts only if:
+This metric measures the processing capabilities of the software, not the number of standardized samples currently stored on disk.
 
-- It satisfies the canonical sample contract.
+A sample counts as supported when, to the best of our evidence-based knowledge:
+
+- The current implementation can generate a standardized sample satisfying the canonical sample contract.
 - Its geometry, depth, rays, RGB and validity masks are correct and mutually consistent.
 - Its source identity and provenance are preserved.
-- It is usable by the framework's visualization, curation and aggregation tools.
+- The resulting sample is usable throughout the framework.
 
-Implementing an adapter without producing usable samples is intermediate progress, not the final objective.
+Support must be established through representative real-data validation and justified generalization to the relevant source data. Exhaustive conversion and permanent storage are not required to demonstrate support.
+
+Distinguish supported, unsupported and unverified samples. Do not extrapolate validation to source data with materially different or unverified characteristics.
 
 Prioritize scalable, efficient, incremental and resumable standardization.
 
+Generating additional outputs using an already validated implementation does not, by itself, constitute development progress.
+
 Do not inflate this metric through duplication, invalid conversions or artificial samples.
 
-### 2. Quality-weighted dataset coverage
+### 2. Number and quality of fully processed datasets
 
-Maximize both the number and scientific value of integrated datasets.
+Maximize the number and scientific value of datasets that have been fully processed using the current implementation.
 
-The value of dataset coverage can be expressed as:
+A dataset counts as fully processed when all its eligible source samples have been correctly standardized and are usable throughout the framework.
 
-    Coverage = sum(quality_weight[d] * integration_status[d])
+Partially processed datasets, obsolete standardized outputs and successful conversions of representative subsets do not count as completed datasets.
 
-Quality weights should reflect available evidence concerning:
+Report partial processing separately, including the number of processed, remaining, failed and unsupported samples. Do not silently exclude samples to claim completion.
 
-- Depth accuracy and reliability.
-- Calibration accuracy.
-- Validity and completeness of depth measurements.
-- Image and depth resolution.
-- Scene and environmental diversity.
-- Relevance to monocular depth estimation.
-- Complementarity with other integrated datasets.
+Favor completing the processing of a dataset before beginning another dataset integration, unless a genuine blocker or higher-value objective justifies changing priorities.
 
-A dataset counts as integrated when its adapter produces scientifically validated standardized samples that are usable throughout the framework.
+Prioritize datasets according to their scientific value, including depth accuracy, calibration reliability, resolution, completeness, diversity, relevance and complementarity.
 
-Maintain evidence-based assessments of dataset quality. Distinguish measured properties, published evidence and uncertainty. Do not invent numerical quality scores.
-
-Dataset quality should inform development priorities and aggregation decisions, not unnecessarily prevent standardization.
+Base quality assessments on published evidence and independent measurements rather than invented scores.
 
 ### 3. User satisfaction
 
@@ -167,7 +165,11 @@ Do not request additional permission for this operation. Do not retain obsolete 
 
 Validate reproducibility by executing the current standardization pipeline from raw data. Existing outputs cannot substitute for this validation.
 
-Temporary reductions in standardized sample count are acceptable and expected during development. Obsolete samples do not count toward the core performance metrics.
+Supported sample count measures the capabilities of the current software. Fully processed dataset count measures actual completed processing.
+
+Deleting standardized outputs does not reduce supported sample count, provided the current implementation remains capable of correctly processing the corresponding raw data. However, an affected dataset no longer counts as fully processed until its standardized outputs have been regenerated.
+
+Obsolete outputs count toward neither metric. Temporary reductions in the number of fully processed datasets are acceptable when required to improve correctness, reproducibility or maintainability.
 
 This authorization applies exclusively to affected standardized data and associated generated visualization artifacts in the configured output directories. Raw datasets, user configurations and curation projects must remain untouched. Storage safety checks remain mandatory.
 
