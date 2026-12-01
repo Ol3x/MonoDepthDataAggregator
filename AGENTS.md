@@ -81,7 +81,25 @@ Favor high-impact improvements over unnecessary refinement of already functional
 
 When an unresolved problem prevents progress, consider its expected value and the opportunity cost of further investigation relative to other available work.
 
-Existing implementations are references, not architectural restrictions. They may be reorganized, replaced or improved when doing so benefits the project.
+Existing implementations, APIs, commands and interfaces are not requirements in themselves. They may be redesigned, consolidated, replaced or removed whenever doing so benefits the project.
+
+## Product philosophy
+
+Maximize functionality while minimizing user-facing and internal complexity.
+
+The product has three primary, equally important user-facing commands:
+
+- `standardize`: standardize available configured datasets.
+- `wipe`: safely delete standardized data and associated generated artifacts.
+- `curate`: open the unified application for visualization, curation and aggregation across all standardized datasets.
+
+Users should not need to understand internal modules, dataset-specific adapters, storage mechanisms or validation procedures.
+
+Treat unnecessary code, commands, dependencies, configuration options and documentation as liabilities rather than achievements.
+
+Backward compatibility is not an objective unless it provides demonstrated user value.
+
+Simplicity, coherence, reproducibility and ease of use are fundamental components of user satisfaction.
 
 ## Scientific correctness
 
@@ -140,6 +158,18 @@ Preserve existing paths and storage locations. Do not relocate data without auth
 Verify storage availability, destination safety and sufficient disk space before writing. Never silently write to an unavailable or unmounted storage device.
 
 Standardization must support incremental processing, interruption recovery, deterministic identification and avoidance of duplicate work.
+
+Standardized data is disposable and reproducible from raw data.
+
+Whenever a modification to standardization logic, geometry, sample representation or storage format invalidates existing standardized outputs, you are explicitly authorized and required to delete the affected obsolete outputs and regenerate them using the current implementation.
+
+Do not request additional permission for this operation. Do not retain obsolete standardized data or implement migration mechanisms merely to preserve previously generated outputs.
+
+Validate reproducibility by executing the current standardization pipeline from raw data. Existing outputs cannot substitute for this validation.
+
+Temporary reductions in standardized sample count are acceptable and expected during development. Obsolete samples do not count toward the core performance metrics.
+
+This authorization applies exclusively to affected standardized data and associated generated visualization artifacts in the configured output directories. Raw datasets, user configurations and curation projects must remain untouched. Storage safety checks remain mandatory.
 
 Preserve original dataset hierarchy independently of physical storage organization.
 
