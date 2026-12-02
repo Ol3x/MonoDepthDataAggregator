@@ -1,5 +1,34 @@
 # Persistent development log
 
+## 2026-12-02 — Incremental KPI and output lifecycle alignment
+
+- Replaced archive/raw-tree status reconciliation with counters derived from
+  per-source state in each standardized sample catalog. Standardization records
+  support-cohort membership, unverified outputs, unsupported conversions and
+  retryable failures; the status command reads this state and the current
+  processing fingerprint without opening NPZ files.
+- `wipe` now clears both configured standardized and visualization outputs,
+  resets sample state while retaining known source inventory counts, and keeps
+  curation projects untouched. It reports datasets whose configured output
+  volume is unavailable. The configured RDR2 path remains on the root volume
+  and is skipped.
+- `standardize` invalidates outputs whose stored implementation fingerprint
+  differs from the current adapter, shared geometry and writer code, then
+  rebuilds them through the current pipeline. Source inventory fingerprints
+  detect removed or added identities, and changed inventories trigger the same
+  reset. A changed implementation or inventory makes any prior human validation
+  record ineligible until renewed by a human.
+- Removed the unused legacy `format/`, `visualize/`, `mdda.py` and tar helper
+  code. The current public commands are the three documented in `AGENTS.md`.
+- The pre-wipe readout below is historical only. Standardized outputs were
+  cleared before this implementation change. A fresh current-pipeline pass has
+  now regenerated iBims-1 (100/100) and labeled NYU (1,449/1,449), both with no
+  failures. `python -m curate --status` reports 1,549 processed and supported,
+  zero failed, unsupported, remaining or unverified, and two datasets awaiting
+  human validation. Five configured datasets have no
+  current inventory state yet; Hypersim and WMGStereo remain to be regenerated,
+  and RDR2 storage is still unavailable. No human validation decisions exist.
+
 ## 2026-12-02 — Resumed configured standardization
 
 - Confirmed the configured output volume is the read-write `/dev/sda1`
@@ -46,23 +75,40 @@
 - Supported-sample and completed-dataset counts did not change. On the configured 7,638-row catalog, cold project-cache startup reached the first Tk update in 406 ms and background indexing completed in 7.4 s; one stale Hypersim identity row points to a missing archive. A temporary 20-million-row SQLite fixture reached first Tk update in 213 ms, with 0.16–0.20 ms release, hierarchy and sample page queries. These synthetic rows establish query scaling only, not real-sample support.
 - All 114 tests passed in the Mamba environment with the desktop display enabled, including the updated lazy-tree and paging tests. The test suite also passed package construction with the new module included.
 
-## Current KPI snapshot — 2026-12-02
+## Historical pre-wipe KPI snapshot — 2026-12-02
 
-- **Supported sample evidence:** 1,948 unique real samples directly audited:
-  1,449 NYU labeled, 100 iBims-1 core, 300 WMGStereo across three categories,
-  and 99 Hypersim (97 sequence frames plus two inferred-ray frames).
-- **Fully processed releases:** 2 (NYU labeled, 1,449/1,449; iBims-1 core,
-  100/100). This does not claim that broader iBims-1 releases are complete.
-- **Partial processing:** Hypersim has 61,547 readable archives from 73,403
-  color-frame candidates; its latest full pass recorded 11,856 failures.
-  WMGStereo has 127,745 regular archives from 163,396 source frames and one
-  catalog reservation without an archive after the requested interruption.
-  The last run report scanned 127,700 frames with zero failures and 35,696
-  unscanned; the catalog completion flag is false. Both releases remain
-  incomplete. The configured output volume had about 4.94 TB free afterward.
-- HAMMER and DIODE adapters remain scientifically gated; RDR2 raw is absent;
-  structured3D and irs remain unconfigured. See QUALITY.md for evidence and
-  uncertainties.
+Run `python -m curate --status` in the dedicated environment for the current
+processed, supported, failed, unsupported, remaining and unverified counts.
+The command reads status rows from each configured `std/.sample-catalog.sqlite3`;
+standardization updates those rows when it processes a source identity, and
+`wipe` resets sample rows while retaining the source inventory count. It does
+not inspect standardized archives or raw trees. A code fingerprint identifies
+whether stored outputs match the current standardization implementation; a
+mismatch is reported obsolete and `standardize` wipes and regenerates that
+dataset. Human completion decisions and official coefficients come only from
+`.agent/DATASET_VALIDATION.md` and are counted only when their implementation
+fingerprint matches the current one.
+
+At this checkpoint, the live report found 190,842 catalog rows, 190,841
+regular archives and one WMGStereo catalog reservation without a file. It
+validated the documented support cohorts against current archive identity and
+all canonical arrays: 1,449 NYU labeled, 100 iBims-1 core, 179 WMGStereo and
+99 Hypersim, for 1,827 supported samples. The deterministic WMGStereo cohort
+contains 300 samples, but only 179 are currently published (100 Flying, 79
+Indoor, zero Nature); the missing 121 are not counted as supported. The
+remaining 189,014 regular archives are unverified beyond catalog membership
+and path availability; three configured datasets have no measurable source
+inventory in this report.
+
+Source coverage was 61,547/73,403 Hypersim, 127,745/163,396 WMGStereo,
+100/100 iBims-1 core and 1,449/1,449 NYU labeled. The report found one failed
+archive reservation and 47,507 remaining source samples across Hypersim and
+WMGStereo. This checkpoint reflects the live report, not a completion claim.
+
+No human dataset validation records were present, so the official
+quality-weighted KPI remains 0.000 and fully processed releases await human
+validation. See `curate --status` for fresh values; see QUALITY.md and the
+dataset notes for the scientific limitations and audit evidence.
 
 ## Fresh standardization replay — 2026-12-01
 

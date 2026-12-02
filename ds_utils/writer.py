@@ -146,6 +146,7 @@ def write_sample(
     expected_mount: str | Path,
     expected_source: str,
     metadata: dict,
+    support_status: str = "unverified",
     rgb: np.ndarray,
     range_m: np.ndarray,
     rays: np.ndarray,
@@ -218,9 +219,12 @@ def write_sample(
             from .curation_catalog import register_published_sample
 
             relative_path = (output / name).relative_to(Path(destination)).as_posix()
-            register_published_sample(destination, name, relative_path, metadata)
-        except (OSError, sqlite3.Error, ValueError):
-            # The archive is valid and committed. The background cataloger
-            # can fill an unavailable side index on a later curation launch.
-            pass
+            register_published_sample(
+                destination, name, relative_path, metadata, support_status=support_status
+            )
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            # A committed archive without a matching sample-state record would
+            # make the KPI and curation lifecycle disagree. Fail so a retry
+            # records the already-published archive before moving on.
+            raise SampleWriteError(f"Cannot update the sample catalog for {output / name}: {exc}") from exc
     return output / name

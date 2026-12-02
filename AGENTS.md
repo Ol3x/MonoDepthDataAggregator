@@ -18,7 +18,9 @@ Maximize the total number of unique real samples that the current framework can 
 
 This metric measures demonstrated end-to-end functionality on real samples and must be computed automatically by the software itself.
 
-The software must provide an authoritative, reproducible count of supported samples reflecting the actual data accessible through `curate`. Do not rely on manual counting, agent estimates or independently maintained progress records to evaluate this metric.
+The supported sample count must be automatically updated whenever samples are successfully standardized and become accessible through `curate`, or cease to satisfy these conditions.
+
+Retrieving the current KPI value must be an inexpensive operation provided by the software. When asked for a KPI update, report the values directly without developing ad hoc tests, performing additional validation, scanning standardized archives or manually reconstructing counts.
 
 A sample counts as supported when, to the best of our evidence-based knowledge:
 
@@ -27,9 +29,11 @@ A sample counts as supported when, to the best of our evidence-based knowledge:
 - Its source identity and provenance are preserved.
 - The standardized sample is automatically discoverable, accessible, visualizable, curatable and aggregatable through the unified `curate` application, without manual intervention or subsequent repair.
 
-Up-to-date standardized data is necessary but not sufficient to establish support. Validate scientific correctness and the complete user-facing workflow through representative real-data validation.
+Establish scientific correctness and end-to-end functionality through representative real-data validation when developing dataset adapters, modifying processing logic or investigating defects.
 
-Validation may generalize across samples with equivalent characteristics, but only samples satisfying all the above conditions count as supported.
+Generalize established validation to equivalent samples wherever justified. Do not restrict support to individually audited samples.
+
+Once an implementation has been validated, routine standardization must automatically produce and register supported samples within the established validation scope, without repeating expensive scientific investigations or validation experiments.
 
 Distinguish supported, unsupported and unverified samples.
 
@@ -173,15 +177,19 @@ Verify storage availability, destination safety and sufficient disk space before
 
 Standardization must support incremental processing, interruption recovery, deterministic identification and avoidance of duplicate work.
 
+Maintain a single authoritative sample state shared by standardization, wiping, visualization, curation, aggregation and KPI computation.
+
+Update sample availability, catalogs, indexes and KPI counts automatically as part of normal software execution. These updates must be reliable, incremental and inexpensive, without requiring retrospective validation or reconciliation by the agent.
+
 Standardized data is disposable and reproducible from raw data.
 
 Standardized data is obsolete whenever running the current standardization implementation on the same source data would produce different standardized content, metadata or representation.
 
-Whenever standardized data becomes obsolete, you are explicitly authorized and required to delete the affected outputs and regenerate them using the current implementation. Do not request additional permission for this operation. Do not retain obsolete standardized data or implement migration mechanisms merely to preserve previously generated outputs.
+Whenever implementation changes make standardized data obsolete, you are explicitly authorized and required to use `wipe` to delete the affected outputs and regenerate them using the current implementation. Do not request additional permission for this operation. Do not retain obsolete standardized data or implement migration mechanisms merely to preserve previously generated outputs.
 
-The framework must automatically detect and prevent the use of obsolete standardized data. Do not rely on the user or agent to manually identify inconsistencies after implementation changes.
+The `wipe` command must automatically update all affected catalogs, indexes, caches, sample availability and KPI counts. Deletion must not leave stale references or require subsequent repairs.
 
-Validate reproducibility by executing the current standardization pipeline from raw data. Existing outputs cannot substitute for this validation.
+Validate changes to standardization logic by executing the current pipeline from raw data. Existing outputs cannot substitute for this validation.
 
 Temporary reductions in the core metrics resulting from deletion and regeneration of standardized data are acceptable when required to improve correctness, reproducibility or maintainability.
 

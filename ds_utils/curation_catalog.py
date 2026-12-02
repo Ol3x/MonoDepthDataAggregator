@@ -141,6 +141,13 @@ def _catalog_identity(connection):
     return total, maximum_ordinal + 1, digest.hexdigest()
 
 
+def _catalog_shape(connection):
+    total, extent = connection.execute(
+        "SELECT COUNT(*),COALESCE(MAX(ordinal)+1,0) FROM samples"
+    ).fetchone()
+    return total, extent
+
+
 def _catalog_matches_index(source, index):
     """Return true only when every authoritative identity has matching metadata."""
     count, extent, digest = _catalog_identity(source)
@@ -214,7 +221,7 @@ def _register_metadata(connection, sample_name, relative_path, metadata):
     return True
 
 
-def register_published_sample(root, sample_name, relative_path, metadata):
+def register_published_sample(root, sample_name, relative_path, metadata, *, support_status="unverified"):
     """Index one archive while standardization still holds verified output access."""
     root = Path(root)
     with open_sample_catalog(root, recover=False) as connection:
@@ -223,6 +230,17 @@ def register_published_sample(root, sample_name, relative_path, metadata):
         ).fetchone() is None:
             raise ValueError(f"published sample is missing from its identity catalog: {sample_name}")
         _register_metadata(connection, sample_name, relative_path, metadata)
+        generation_row = connection.execute(
+            "SELECT generation FROM dataset_state WHERE dataset=?", (metadata["dataset"],)
+        ).fetchone()
+        generation = generation_row[0] if generation_row else 0
+        connection.execute(
+            "INSERT INTO source_state(sample_name,dataset,release,source_id,status,message,generation) "
+            "VALUES (?,?,?,?,?,'',?) ON CONFLICT(sample_name) DO UPDATE SET "
+            "dataset=excluded.dataset,release=excluded.release,source_id=excluded.source_id,status=excluded.status,"
+            "message='',generation=excluded.generation",
+            (sample_name, metadata["dataset"], metadata["release"], metadata["source_id"], support_status, generation),
+        )
 
 
 def _record_error(connection, sample_name, relative_path, message):
@@ -380,43 +398,93 @@ class CurationCatalog:
         self.source_ready = False
         self._source_checked_at = 0.0
         try:
-            with open_sample_catalog(self.root, recover=False, readonly=True) as source:
-                ready = source.execute("SELECT value FROM curation_state WHERE key='complete'").fetchone()
-            self.source_ready = ready is not None and ready[0] == "1"
+            self.source_ready = self._index_matches_source()
         except (OSError, sqlite3.Error):
             pass
         self._source_checked_at = time.monotonic()
 
+    def _index_matches_source(self):
+        if not self.root.is_dir() or not self.index_path.is_file():
+            return False
+        with open_sample_catalog(self.root, recover=False, readonly=True) as source, _index_connection(self.index_path) as index:
+            index.execute("ATTACH DATABASE ? AS source", (Path(self.root, ".sample-catalog.sqlite3").as_uri() + "?mode=ro",))
+            count, extent = _catalog_shape(source)
+            return (
+                _state_int(index, "complete") == 1
+                and _state_int(index, "catalog_count", -1) == count
+                and _state_int(index, "catalog_extent", -1) == extent
+                and index.execute("SELECT COUNT(*) FROM curation_samples").fetchone()[0]
+                    + index.execute("SELECT COUNT(*) FROM curation_errors").fetchone()[0] == count
+            )
+
     @contextmanager
     def _connection(self):
         self._source_checked_at = time.monotonic()
+        if not self.root.is_dir() or not (self.root / ".sample-catalog.sqlite3").is_file():
+            self.source_ready = False
+            with _index_connection(self.index_path) as index:
+                index.execute("DELETE FROM curation_samples")
+                index.execute("DELETE FROM curation_errors")
+                index.execute("DELETE FROM curation_releases")
+                index.execute("DELETE FROM curation_nodes")
+                for key in ("indexed_count", "error_count", "scanned_ordinal", "catalog_count", "catalog_extent", "catalog_digest"):
+                    _set_state(index, key, 0 if key != "catalog_digest" else "")
+                _set_state(index, "complete", 0)
+                yield index
+            return
         try:
             with open_sample_catalog(self.root, recover=False, readonly=True) as source:
-                ready = source.execute("SELECT value FROM curation_state WHERE key='complete'").fetchone()
-                self.source_ready = ready is not None and ready[0] == "1"
-                if self.source_ready:
-                    yield source
-                    return
                 with _index_connection(self.index_path) as index:
-                    # Keep a partial cache usable, but reject rows that no
-                    # longer resolve to the authoritative sample catalog.
                     index.execute("ATTACH DATABASE ? AS source", (Path(self.root, ".sample-catalog.sqlite3").as_uri() + "?mode=ro",))
                     index.execute(
                         "DELETE FROM curation_samples WHERE sample_name NOT IN "
                         "(SELECT sample_name FROM source.samples)"
+                    )
+                    count, extent = _catalog_shape(source)
+                    indexed_catalog_count = _state_int(index, "catalog_count", -1)
+                    if indexed_catalog_count > count or (count == 0 and indexed_catalog_count != 0):
+                        index.execute("DELETE FROM curation_samples")
+                        index.execute("DELETE FROM curation_errors")
+                        index.execute("DELETE FROM curation_releases")
+                        index.execute("DELETE FROM curation_nodes")
+                        for key in ("indexed_count", "error_count", "scanned_ordinal", "catalog_count", "catalog_extent"):
+                            _set_state(index, key, 0)
+                        _set_state(index, "catalog_digest", "")
+                        _set_state(index, "complete", 0)
+                    self.source_ready = (
+                        _state_int(index, "complete") == 1
+                        and _state_int(index, "catalog_count", -1) == count
+                        and _state_int(index, "catalog_extent", -1) == extent
+                        and index.execute("SELECT COUNT(*) FROM curation_samples").fetchone()[0]
+                            + index.execute("SELECT COUNT(*) FROM curation_errors").fetchone()[0] == count
                     )
                     yield index
                     return
         except (OSError, sqlite3.Error):
             self.source_ready = False
         with _index_connection(self.index_path) as connection:
+            connection.execute("DELETE FROM curation_samples")
+            connection.execute("DELETE FROM curation_errors")
+            connection.execute("DELETE FROM curation_releases")
+            connection.execute("DELETE FROM curation_nodes")
+            for key in ("indexed_count", "error_count", "scanned_ordinal", "catalog_count", "catalog_extent"):
+                _set_state(connection, key, 0)
+            _set_state(connection, "catalog_digest", "")
+            _set_state(connection, "complete", 0)
             yield connection
 
     def status(self):
-        if not self.root.is_dir():
+        if not self.root.is_dir() or not (self.root / ".sample-catalog.sqlite3").is_file():
+            with self._connection():
+                pass
             return CatalogProgress(self.dataset, 0, 0, 0, 0, True, "standardized directory is unavailable")
-        with open_sample_catalog(self.root, recover=False, readonly=True) as source:
-            total = source.execute("SELECT COALESCE(MAX(ordinal)+1,0) FROM samples").fetchone()[0]
+        try:
+            with open_sample_catalog(self.root, recover=False, readonly=True) as source:
+                total = source.execute("SELECT COALESCE(MAX(ordinal)+1,0) FROM samples").fetchone()[0]
+        except (OSError, sqlite3.Error):
+            with self._connection():
+                pass
+            return CatalogProgress(self.dataset, 0, 0, 0, 0, True, "standardized catalog is unavailable")
         with self._connection() as connection:
             last = _state_int(connection, "scanned_ordinal", -1)
             return CatalogProgress(
@@ -600,9 +668,10 @@ class CurationCatalog:
             )
             for row in page
         ]
+        samples = [sample for sample in samples if sample.path.is_file() and not sample.path.is_symlink()]
         if len(page) == 0:
             next_cursor = None
         else:
-            last = page[-1]
+            last = rows[min(limit, len(rows)) - 1]
             next_cursor = (last[4], last[3])
         return samples, (len(rows) > limit), next_cursor

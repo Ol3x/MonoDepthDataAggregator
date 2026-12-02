@@ -229,24 +229,6 @@ Expect `True`, `fixture.txt` and three reconstructed points, `[3, 0, -4]`,
 anonymous files (`O_TMPFILE`), hard links and directory sync. See the
 [NPZ format and four-level sharding](docs/sample-contract-v2.md#four-level-catalog-sharding).
 
-## Migrate existing standardized samples
-
-Existing flat v1 ZIP samples can be migrated without rereading raw data. The
-migrator verifies each legacy ZIP, writes a v2 `.npz` file into the four-level
-tree, reopens it and compares every array and metadata field. It keeps the old
-ZIPs unless `--delete-legacy` is supplied. After confirming the configured
-`std` mount values, run:
-
-```bash
-micromamba run -n monodepth-data-aggregator python -m ds_utils.migrate_samples \
-    --expected-mount "$target" --expected-source "$source" \
-    --expected-mount-root "$fsroot" --delete-legacy
-```
-
-The legacy files are removed only after all matching NPZ samples verify in the
-browser catalog. If the process is interrupted, rerunning the command safely
-reuses byte-identical NPZ samples and continues the migration.
-
 ## Convert NYU Depth V2 labeled frames
 
 Install the optional HDF5 reader if the project environment does not already

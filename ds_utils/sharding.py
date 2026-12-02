@@ -58,6 +58,27 @@ def _catalog_connection(root: Path, *, recover: bool = True) -> sqlite3.Connecti
         "CREATE INDEX IF NOT EXISTS curation_nodes_children ON curation_nodes(release,parent_key,label);"
         "CREATE TABLE IF NOT EXISTS curation_errors (sample_name TEXT PRIMARY KEY,relative_path TEXT NOT NULL,message TEXT NOT NULL);"
         "CREATE TABLE IF NOT EXISTS curation_state (key TEXT PRIMARY KEY,value TEXT NOT NULL);"
+        "CREATE TABLE IF NOT EXISTS source_state ("
+        "sample_name TEXT PRIMARY KEY,dataset TEXT NOT NULL DEFAULT '',release TEXT NOT NULL,source_id TEXT NOT NULL,"
+        "status TEXT NOT NULL CHECK(status IN ('remaining','supported','unverified','unsupported','failed')),"
+        "message TEXT NOT NULL DEFAULT '',generation INTEGER NOT NULL);"
+        "CREATE INDEX IF NOT EXISTS source_state_status ON source_state(status);"
+        "CREATE TABLE IF NOT EXISTS dataset_state ("
+        "dataset TEXT PRIMARY KEY,source_total INTEGER NOT NULL DEFAULT 0,"
+        "generation INTEGER NOT NULL DEFAULT 0,complete INTEGER NOT NULL DEFAULT 0,"
+        "implementation TEXT NOT NULL DEFAULT '',source_digest TEXT NOT NULL DEFAULT '',"
+        "pending_source_digest TEXT NOT NULL DEFAULT '');"
+    )
+    dataset_columns = {row[1] for row in connection.execute("PRAGMA table_info(dataset_state)")}
+    if "source_digest" not in dataset_columns:
+        connection.execute("ALTER TABLE dataset_state ADD COLUMN source_digest TEXT NOT NULL DEFAULT ''")
+    if "pending_source_digest" not in dataset_columns:
+        connection.execute("ALTER TABLE dataset_state ADD COLUMN pending_source_digest TEXT NOT NULL DEFAULT ''")
+    source_columns = {row[1] for row in connection.execute("PRAGMA table_info(source_state)")}
+    if "dataset" not in source_columns:
+        connection.execute("ALTER TABLE source_state ADD COLUMN dataset TEXT NOT NULL DEFAULT ''")
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS source_state_dataset_status ON source_state(dataset,status)"
     )
     has_rows = connection.execute("SELECT 1 FROM samples LIMIT 1").fetchone() is not None
     if has_rows:
@@ -71,6 +92,7 @@ def _catalog_connection(root: Path, *, recover: bool = True) -> sqlite3.Connecti
             connection.execute("DELETE FROM curation_nodes")
             connection.execute("DELETE FROM curation_errors")
             connection.execute("DELETE FROM curation_state")
+            connection.execute("UPDATE source_state SET status='remaining',message=''")
             has_rows = False
     if not has_rows and recover:
         recovered = []
@@ -122,6 +144,124 @@ def find_sample_path(root: str | Path, sample_name: str) -> Path:
 def sample_name_for_identity(dataset: str, release: str, source_id: str) -> str:
     identity = json.dumps([dataset, release, source_id], separators=(",", ":")).encode("ascii")
     return sha256(identity).hexdigest() + ".npz"
+
+
+def begin_source_run(
+    root: str | Path, dataset: str, source_total: int, implementation: str,
+    source_samples: Iterable[tuple[str, str]],
+) -> int:
+    """Start an inventory generation without discarding resumable sample state."""
+    if type(source_total) is not int or source_total < 0:
+        raise ValueError("source_total must be a nonnegative integer")
+    source_samples = list(source_samples)
+    if len(source_samples) != source_total or len(set(source_samples)) != source_total:
+        raise ValueError("source_total must equal the number of unique source identities")
+    digest = source_inventory_digest(dataset, source_samples)
+    with open_sample_catalog(root) as catalog:
+        row = catalog.execute(
+            "SELECT generation,source_digest,pending_source_digest FROM dataset_state WHERE dataset=?",
+            (dataset,),
+        ).fetchone()
+        generation = (row[0] if row else 0) + 1
+        active_digest = (row[2] or row[1]) if row else ""
+        if active_digest and active_digest != digest:
+            catalog.execute("DELETE FROM source_state WHERE dataset=?", (dataset,))
+        catalog.execute(
+            "INSERT INTO dataset_state(dataset,source_total,generation,complete,implementation,pending_source_digest) "
+            "VALUES (?,?,?,0,?,?) ON CONFLICT(dataset) DO UPDATE SET "
+            "source_total=excluded.source_total,generation=excluded.generation,"
+            "complete=0,implementation=excluded.implementation,"
+            "pending_source_digest=excluded.pending_source_digest",
+            (dataset, source_total, generation, implementation, digest),
+        )
+        catalog.executemany(
+            "INSERT INTO source_state(sample_name,dataset,release,source_id,status,message,generation) "
+            "VALUES (?,?,?,?,'remaining','',?) ON CONFLICT(sample_name) DO UPDATE SET "
+            "dataset=excluded.dataset,release=excluded.release,source_id=excluded.source_id,"
+            "generation=excluded.generation",
+            ((sample_name_for_identity(dataset, release, source_id), dataset, release, source_id, generation)
+             for release, source_id in source_samples),
+        )
+    return generation
+
+
+def record_source_state(
+    root: str | Path, dataset: str, release: str, source_id: str, status: str,
+    *, message: str = "", generation: int | None = None,
+) -> None:
+    """Record one source identity in the shared incremental sample state."""
+    if status not in {"remaining", "supported", "unverified", "unsupported", "failed"}:
+        raise ValueError(f"invalid source state {status!r}")
+    with open_sample_catalog(root) as catalog:
+        if generation is None:
+            row = catalog.execute(
+                "SELECT generation FROM dataset_state WHERE dataset=?", (dataset,)
+            ).fetchone()
+            generation = row[0] if row else 0
+        name = sample_name_for_identity(dataset, release, source_id)
+        catalog.execute(
+            "INSERT INTO source_state(sample_name,dataset,release,source_id,status,message,generation) "
+            "VALUES (?,?,?,?,?,?,?) ON CONFLICT(sample_name) DO UPDATE SET "
+            "dataset=excluded.dataset,release=excluded.release,source_id=excluded.source_id,status=excluded.status,"
+            "message=excluded.message,generation=excluded.generation",
+            (name, dataset, release, source_id, status, message[:1000], generation),
+        )
+
+
+def finish_source_run(root: str | Path, dataset: str, generation: int) -> None:
+    """Drop identities removed from the current source inventory."""
+    with open_sample_catalog(root) as catalog:
+        row = catalog.execute(
+            "SELECT generation FROM dataset_state WHERE dataset=?", (dataset,)
+        ).fetchone()
+        if row is None or row[0] != generation:
+            raise RuntimeError("source inventory generation changed during standardization")
+        catalog.execute("DELETE FROM source_state WHERE dataset=? AND generation<>?", (dataset, generation))
+        catalog.execute(
+            "UPDATE dataset_state SET complete=1,source_digest=pending_source_digest,"
+            "pending_source_digest='' WHERE dataset=?",
+            (dataset,),
+        )
+
+
+def source_inventory_digest(dataset: str, source_samples: Iterable[tuple[str, str]]) -> str:
+    digest = sha256()
+    names = sorted(sample_name_for_identity(dataset, release, source_id)
+                   for release, source_id in source_samples)
+    for sample_name in names:
+        digest.update(sample_name.encode("ascii"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def read_dataset_kpi(root: str | Path, dataset: str) -> dict[str, int | bool | str] | None:
+    """Read maintained sample counters without touching raw data or NPZ files."""
+    try:
+        with open_sample_catalog(root, readonly=True, recover=False) as catalog:
+            info = catalog.execute(
+                "SELECT source_total,complete,implementation,source_digest,pending_source_digest "
+                "FROM dataset_state WHERE dataset=?",
+                (dataset,),
+            ).fetchone()
+            if info is None:
+                return None
+            counts = dict(catalog.execute(
+                "SELECT status,COUNT(*) FROM source_state WHERE dataset=? GROUP BY status",
+                (dataset,),
+            ).fetchall())
+    except (OSError, sqlite3.Error):
+        return None
+    result = {status: counts.get(status, 0) for status in
+              ("remaining", "supported", "unverified", "unsupported", "failed")}
+    result["processed"] = result["supported"] + result["unverified"]
+    known = sum(counts.values())
+    result["remaining"] += max(0, info[0] - known)
+    result["complete"] = bool(info[1])
+    result["implementation"] = info[2]
+    result["source_total"] = info[0]
+    result["source_digest"] = info[3]
+    result["pending_source_digest"] = info[4]
+    return result
 
 
 @contextmanager

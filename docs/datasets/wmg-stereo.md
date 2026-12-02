@@ -80,3 +80,9 @@ micromamba run -n monodepth-data-aggregator python -m ds_utils.browse WMGStereo
 The current 300-frame subset is enough to exercise all categories and the
 visualization/curation path. Full-release conversion remains incremental work;
 storage and processing costs should be measured on each larger batch.
+
+The supported-sample cohort is the deterministic 300-frame subset produced
+from sorted source paths with seed 42, selecting 100 frames from each of
+Flying, Indoor and Nature. Samples outside that cohort remain unverified until
+the validation scope is extended. A complete source pass is still required
+before nominating the release for human completion validation.

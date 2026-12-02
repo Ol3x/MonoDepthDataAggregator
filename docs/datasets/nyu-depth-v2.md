@@ -64,3 +64,8 @@ Their purpose is not established, so this adapter retains the full grid.
 Using `h5dump` with HDF5 axes `(sample, column, row)`, read paired 6 × 6 grids from `/depths` and `/rawDepths` at sample indices 0, 724 and 1448. Each grid started at column 41, row 45, with strides of 100 columns and 75 rows. All 108 filled entries were finite and positive. The raw grids contained 95 finite positive entries and 13 zeros. At positive raw entries, absolute raw-versus-filled differences exceeded 1 mm at 51 locations and 1 cm at four locations. This deterministic spot check documents differences within three samples. It cannot establish the full release's invalid-value rules, explain the differences, or assess calibration accuracy.
 
 The standardized adapter and its local validation are described above. Absolute sensor accuracy, whether every nonzero sub-10 m value is an unaltered sensor observation, acquisition/license terms, and the official split mapping remain open. The RGB/depth projection correspondence is validated, but the metric accuracy of the Kinect measurements is not established by that check.
+
+The supported-sample scope is the 1,449-frame labeled release whose projected
+grid correspondence was checked above. This validates adapter geometry and
+sample consistency, not Kinect absolute accuracy or a human completion
+decision for the dataset.

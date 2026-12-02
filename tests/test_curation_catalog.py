@@ -96,7 +96,9 @@ class CurationCatalogTests(unittest.TestCase):
         relative = f"00/00/00/00/{sample_name}"
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"published")
+        _, encoded = _archive_metadata(metadata)
+        with path.open("wb") as stream:
+            np.savez(stream, metadata=np.asarray(encoded.decode("ascii")))
         with open_sample_catalog(self.root, recover=False) as connection:
             connection.execute(
                 "INSERT INTO samples(sample_name,relative_path,ordinal) VALUES (?,?,?)",
@@ -105,12 +107,20 @@ class CurationCatalogTests(unittest.TestCase):
 
         register_published_sample(self.root, sample_name, relative, metadata)
         register_published_sample(self.root, sample_name, relative, metadata)
+        with open_sample_catalog(self.root, recover=False) as connection:
+            connection.execute(
+                "INSERT INTO curation_state(key,value) VALUES ('complete','1')"
+            )
+        self.assertFalse(CurationCatalog(self.root, "fixture", self.index).source_ready)
+        backfill_catalog(self.root, "fixture", self.index, lambda _progress: None, Event())
         catalog = CurationCatalog(self.root, "fixture", self.index)
         self.assertTrue(catalog.source_ready)
         self.assertEqual(catalog.sample_count("A"), 1)
         samples, more, _ = catalog.samples("A", ("scene",), limit=1)
         self.assertFalse(more)
         self.assertEqual(samples[0].source_id, "scene/camera")
+        samples[0].path.unlink()
+        self.assertEqual(catalog.samples("A", ("scene",))[0], [])
         with open_sample_catalog(self.root, recover=False, readonly=True) as connection:
             self.assertEqual(connection.execute(
                 "SELECT value FROM curation_state WHERE key='indexed_count'"

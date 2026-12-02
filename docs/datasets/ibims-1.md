@@ -81,3 +81,7 @@ percentile was 2.148 mm. The highest median was 5.004 mm for wall label 5 of
 corridor_03 (49,272 valid pixels, within-plane 95th percentile 16.518 mm).
 These results characterize annotated planar regions. Surfaces without plane
 annotations and absolute sensor accuracy remain outside this check.
+
+The supported-sample scope is the full 100-image iBims-1 core raw list audited
+above. This evidence supports the standardized core samples; it is not a human
+completion validation for other iBims releases or annotations.

@@ -320,7 +320,7 @@ def main() -> None:
                 except (OSError, KeyError, ValueError, SampleWriteError) as exc:
                     failures.append((image_path.relative_to(raw).as_posix(), type(exc).__name__, str(exc)))
                     print(f"skipped {image_path}: {type(exc).__name__}: {exc}", flush=True)
-        print(f"WMGStereo complete: processed={processed}, skipped={len(failures)}", flush=True)
+        print(f"WMGStereo processed={processed}; failed={len(failures)}", flush=True)
         if args.preview and first_arrays is not None:
             from .preview import show_sample
 

@@ -103,6 +103,7 @@ class _CurationWindow:
         self.catalog_threads = {}
         self.catalog_index_stops = {}
         self.catalog_index_complete = set()
+        self.catalog_sync_at = 0.0
         self.active_catalog_dataset = None
         self.catalog_refresh_at = 0.0
         self.pending_after_ids = set()
@@ -397,13 +398,9 @@ class _CurationWindow:
         """Index only the dataset currently being explored."""
         if self.catalog_stop.is_set():
             return
-        if self.active_catalog_dataset != dataset:
-            for other_dataset, stop_event in self.catalog_index_stops.items():
-                if other_dataset != dataset:
-                    stop_event.set()
-            self.active_catalog_dataset = dataset
         catalog = self.catalogs[dataset]
-        if catalog.source_ready or dataset in self.catalog_index_complete:
+        catalog.status()
+        if catalog.source_ready:
             return
         thread = self.catalog_threads.get(dataset)
         if thread is not None and thread.is_alive():
@@ -522,6 +519,28 @@ class _CurationWindow:
             self._load_children(parent, after=cursor)
 
     def _poll_catalog_events(self):
+        now = time.monotonic()
+        if now - self.catalog_sync_at >= 2.0:
+            for dataset, catalog in self.catalogs.items():
+                if catalog.source_ready:
+                    catalog.status()
+                    if not catalog.source_ready:
+                        self._ensure_catalog_indexing(dataset)
+            for row, sample in tuple(self.samples.items()):
+                if sample.path.is_file() and not sample.path.is_symlink():
+                    continue
+                parent = self.tree.parent(row) if self.tree.exists(row) else ""
+                if self.tree.exists(row):
+                    self.tree.delete(row)
+                self.samples.pop(row, None)
+                self.scopes.pop(row, None)
+                self.row_kind.pop(row, None)
+                self.sample_rows.pop(sample, None)
+                if parent:
+                    self.loaded_rows.discard(parent)
+                    if self.tree.exists(parent) and self.tree.item(parent, "open"):
+                        self._load_children(parent, merge=True)
+            self.catalog_sync_at = now
         refresh_datasets = set()
         latest = {}
         while True:

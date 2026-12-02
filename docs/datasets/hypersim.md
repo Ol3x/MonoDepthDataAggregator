@@ -108,3 +108,14 @@ the corresponding maxima were 0.000648 and 0.000704. Both are below the
 maximum disagreement with both the inferred map and the official matrix, so
 the existing gate correctly continues to reject it. These checks cover three
 frames and do not prove all cameras or frames meet the projective model.
+
+## Supported-sample scope
+
+The supported cohort currently contains 99 identities: every discovered
+`ai_001_001/cam_00` frame except 36, 39 and 61, plus
+`ai_001_002/cam_00/frame.0009` and `ai_001_003/cam_00/frame.0036`. Frames 36
+and 61 lack the released metric depth, frame 39 fails the documented
+world-position consistency gate, and the two additional frames passed the
+independent ray-map comparison above. Other standardized Hypersim frames are
+reported as unverified. This sample-level scope does not constitute a human
+completion validation of the dataset.

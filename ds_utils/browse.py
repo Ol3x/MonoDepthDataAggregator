@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sqlite3
 import sys
+from collections import Counter
 from zipfile import BadZipFile
 from zlib import error as ZlibError
 
@@ -14,6 +15,7 @@ from .sample_io import open_sample, read_metadata
 from .selection import Scope, is_selected, read_project, update_rule
 from .storage import StoragePreflightError
 from .writer import _archive_metadata
+from .sharding import read_dataset_kpi
 
 
 _ARCHIVE_ERRORS = (BadZipFile, EOFError, KeyError, OSError, ValueError, RuntimeError, ZlibError)
@@ -80,6 +82,89 @@ def read_published_preview(sample, dataset, cancel_event=None):
         raise ValueError(f"Cannot preview {sample.path.name}: {exc}") from exc
 
 
+def _human_validation_records(path):
+    """Read only explicit maintainer validation rows and their official coefficients."""
+    if not path.is_file():
+        return {}
+    records = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) < 3 or cells[0].lower() in {"dataset", "---", ""}:
+            continue
+        if len(cells) < 5:
+            continue
+        dataset, decision, coefficient, implementation, source_digest = cells[:5]
+        if decision.lower() not in {"validated", "human-validated", "complete"}:
+            continue
+        try:
+            value = float(coefficient)
+        except ValueError:
+            continue
+        if 0.0 <= value <= 1.0 and implementation and source_digest:
+            records[dataset] = (value, implementation, source_digest)
+    return records
+
+
+def _print_support_report(dataset_paths):
+    totals = Counter()
+    awaiting = 0
+    uncounted = 0
+    eligible_official = set()
+    records = _human_validation_records(Path(__file__).resolve().parents[1] / ".agent" / "DATASET_VALIDATION.md")
+    print("Dataset | processed | supported | failed | unsupported | remaining | unverified")
+    for dataset, paths in dataset_paths.items():
+        try:
+            from wipe import _mount_identity
+            _mount_identity(Path(paths["std"]))
+        except (OSError, StoragePreflightError):
+            counts = None
+        else:
+            counts = read_dataset_kpi(paths["std"], dataset)
+        if counts is None:
+            uncounted += 1
+            counts = {key: 0 for key in ("processed", "supported", "failed", "unsupported", "remaining", "unverified")}
+            detail = "inventory unavailable"
+        else:
+            detail = ""
+            try:
+                from standardize import _implementation_fingerprint
+                current = _implementation_fingerprint(dataset)
+            except (KeyError, OSError):
+                current = counts["implementation"]
+            if counts["implementation"] and counts["implementation"] != current:
+                source_total = int(counts["source_total"])
+                counts.update(processed=0, supported=0, unverified=0,
+                              failed=0, unsupported=0, remaining=source_total)
+                detail = "outputs obsolete; run standardize"
+            totals.update({key: int(counts[key]) for key in
+                           ("processed", "supported", "failed", "unsupported", "remaining", "unverified")})
+            source_total = int(counts["source_total"])
+            if (source_total > 0 and counts["complete"] and counts["remaining"] == 0
+                    and counts["failed"] == 0 and detail != "outputs obsolete; run standardize"):
+                eligible_official.add(dataset)
+                if (dataset not in records or records[dataset][1] != current
+                        or records[dataset][2] != counts["source_digest"]):
+                    awaiting += 1
+        print(f"{dataset} | {counts['processed']} | {counts['supported']} | {counts['failed']} | {counts['unsupported']} | {counts['remaining']} | {counts['unverified']} {detail}")
+    print("TOTAL | " + " | ".join(str(totals[key]) for key in
+          ("processed", "supported", "failed", "unsupported", "remaining", "unverified")))
+    current_records = {}
+    for dataset, (coefficient, fingerprint, source_digest) in records.items():
+        try:
+            from standardize import _implementation_fingerprint
+            current_state = next((read_dataset_kpi(paths["std"], dataset)
+                                  for name, paths in dataset_paths.items() if name == dataset), None)
+            if (dataset in eligible_official and current_state is not None
+                    and fingerprint == _implementation_fingerprint(dataset)
+                    and source_digest == current_state["source_digest"]):
+                current_records[dataset] = coefficient
+        except (KeyError, OSError):
+            continue
+    print(f"Official quality-weighted KPI: {sum(current_records.values()):.3f} ({len(current_records)} human-validated datasets)")
+    print(f"Datasets awaiting human validation: {awaiting}")
+    print(f"Configured datasets without an inventory count: {uncounted}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", nargs="?", help="dataset name from config_local.py (omit for all datasets in GUI mode)")
@@ -88,6 +173,7 @@ def main():
     parser.add_argument("--open", dest="source_id", help="preview this exact source ID")
     parser.add_argument("--project", type=Path, help="project selection JSON file")
     parser.add_argument("--gui", action="store_true", help="open all configured datasets for graphical curation")
+    parser.add_argument("--status", action="store_true", help="compute live processed and supported sample counts")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--select", action="store_const", dest="edit", const="select")
     action.add_argument("--exclude", action="store_const", dest="edit", const="exclude")
@@ -98,6 +184,15 @@ def main():
         parser.error("selection edits require --project and cannot be combined with --open")
     if args.sample is not None and not args.edit:
         parser.error("--sample requires a selection edit")
+    if args.status and (args.gui or args.dataset is not None or args.edit or args.source_id is not None):
+        parser.error("--status cannot be combined with dataset filters or curation actions")
+    if args.status:
+        try:
+            from config import dataset_paths
+            _print_support_report(dataset_paths)
+        except (ImportError, OSError, ValueError) as exc:
+            parser.exit(1, f"Cannot compute support report: {exc}\n")
+        return
     if args.gui and (
         args.project is None or args.edit or args.source_id is not None
         or args.hierarchy or args.release is not None or args.dataset is not None

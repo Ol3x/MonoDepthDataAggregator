@@ -21,6 +21,8 @@ Copy [`config_local.example.py`](config_local.example.py) to `config_local.py`. 
 
 Run commands from the repository with the project environment active, or prefix them with `mamba run -n monodepth-data-aggregator`.
 
+The primary user commands are `standardize`, `wipe` and `curate`. In a source checkout, invoke them as `python -m standardize`, `python -m wipe` and `python -m curate` as shown below. `python -m curate --status` reads the incremental sample state maintained by standardization and wiping. It does not walk raw trees or open standardized archives. Supported samples are limited to real-data validation cohorts encoded by the current adapters; other successfully standardized samples remain unverified. The catalog fingerprints both the processing implementation and the source identity inventory, so obsolete outputs are removed and regenerated on the next `standardize` run, and human completion decisions must match both fingerprints.
+
 ### Standardize
 
 ```bash
@@ -37,7 +39,7 @@ The currently integrated datasets and their scope are listed in the [dataset not
 python -m wipe
 ```
 
-This deletes generated data inside configured `std` directories so it can be rebuilt with `standardize`. It preserves raw datasets, visualization directories and curation projects. The command checks destination safety before deleting anything. Use it when you intend to discard all standardized samples.
+This deletes generated data inside configured `std` and `std_viz` directories so it can be rebuilt with `standardize`. It retains only the small standardized sample-state catalog needed to report remaining source work inexpensively. It preserves raw datasets and curation projects. The command checks destination safety before deleting anything and reports configured output volumes that are unavailable.
 
 ### Curate and aggregate
 
@@ -57,4 +59,4 @@ See [`docs/datasets/`](docs/datasets/) for acquisition references, release cover
 
 ## For contributors
 
-The project's objectives and agent operating guidance are in [`AGENTS.md`](AGENTS.md). Developer workflows and detailed operational examples are kept in [`docs/development/README-legacy-workflows.md`](docs/development/README-legacy-workflows.md); dataset-specific scientific evidence belongs in `docs/datasets/`.
+The project's objectives and agent operating guidance are in [`AGENTS.md`](AGENTS.md). Additional contributor workflows are documented in [`docs/development/README-legacy-workflows.md`](docs/development/README-legacy-workflows.md); dataset-specific scientific evidence belongs in `docs/datasets/`.
