@@ -1,8 +1,10 @@
 """Desktop hierarchy and project selection alongside the sample preview."""
 
 from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
+from inspect import signature
 from queue import Empty, Queue
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 import time
 import tkinter as tk
 from tkinter import font, ttk
@@ -72,6 +74,11 @@ class _CurationWindow:
         self.default_include = default_include
         self.protected_roots = protected_roots
         self.open_sample = open_sample
+        try:
+            signature(open_sample).bind(None, None, Event())
+            self.open_sample_accepts_cancel = True
+        except (TypeError, ValueError):
+            self.open_sample_accepts_cancel = False
         self.catalogs = datasets
         self.scopes = {}
         self.samples = {}
@@ -81,14 +88,22 @@ class _CurationWindow:
         self.sample_rows = {}
         self.preview_row = None
         self.probe_callbacks = ()
-        self.gallery_executor = ThreadPoolExecutor(max_workers=2)
+        self.gallery_executor = ThreadPoolExecutor(max_workers=1)
         self.gallery_futures = []
         self.gallery_generation = 0
+        self.gallery_cancel = Event()
+        self.gallery_cache = OrderedDict()
+        self.gallery_cache_bytes = 0
+        self.gallery_cache_limit = 64 * 1024 * 1024
+        self.gallery_cache_lock = Lock()
         self.gallery_axes = {}
         self.gallery_pending = set()
         self.catalog_events = Queue()
         self.catalog_stop = Event()
-        self.catalog_threads = []
+        self.catalog_threads = {}
+        self.catalog_index_stops = {}
+        self.catalog_index_complete = set()
+        self.active_catalog_dataset = None
         self.catalog_refresh_at = 0.0
         self.pending_after_ids = set()
         self.closed = False
@@ -223,6 +238,8 @@ class _CurationWindow:
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
 
         dataset_rows = [self._populate(dataset, catalog) for dataset, catalog in sorted(datasets.items())]
+        if any(not catalog.source_ready for catalog in datasets.values()):
+            self.notice.configure(text="Dataset indexes load as you browse each dataset.")
         self._refresh_counts()
         self.tree.bind("<<TreeviewSelect>>", self._render_selection)
         self.tree.bind("<<TreeviewOpen>>", self._expand_row, add="+")
@@ -235,16 +252,6 @@ class _CurationWindow:
             self._schedule_idle(self._load_children, dataset_row)
         root.bind("<Map>", self._set_initial_sash, add="+")
         self._schedule(300, self._set_initial_sash)
-        for dataset, catalog in sorted(datasets.items()):
-            if catalog.source_ready:
-                continue
-            thread = Thread(
-                target=backfill_catalog,
-                args=(catalog.root, dataset, catalog.index_path, self.catalog_events.put, self.catalog_stop),
-                name=f"curation-index-{dataset}", daemon=True,
-            )
-            thread.start()
-            self.catalog_threads.append(thread)
         self._schedule(100, self._poll_catalog_events)
 
     def _schedule(self, delay, callback, *args):
@@ -279,6 +286,9 @@ class _CurationWindow:
             return
         self.closed = True
         self.catalog_stop.set()
+        for stop_event in self.catalog_index_stops.values():
+            stop_event.set()
+        self.gallery_cancel.set()
         for after_id in tuple(self.pending_after_ids):
             try:
                 self.root.after_cancel(after_id)
@@ -382,6 +392,31 @@ class _CurationWindow:
         row = self.tree.focus()
         if row not in self.loaded_rows and self.row_kind.get(row) in ("dataset", "scope"):
             self._load_children(row)
+
+    def _ensure_catalog_indexing(self, dataset):
+        """Index only the dataset currently being explored."""
+        if self.catalog_stop.is_set():
+            return
+        if self.active_catalog_dataset != dataset:
+            for other_dataset, stop_event in self.catalog_index_stops.items():
+                if other_dataset != dataset:
+                    stop_event.set()
+            self.active_catalog_dataset = dataset
+        catalog = self.catalogs[dataset]
+        if catalog.source_ready or dataset in self.catalog_index_complete:
+            return
+        thread = self.catalog_threads.get(dataset)
+        if thread is not None and thread.is_alive():
+            return
+        stop_event = Event()
+        self.catalog_index_stops[dataset] = stop_event
+        thread = Thread(
+            target=backfill_catalog,
+            args=(catalog.root, dataset, catalog.index_path, self.catalog_events.put, stop_event),
+            name=f"curation-index-{dataset}", daemon=True,
+        )
+        self.catalog_threads[dataset] = thread
+        thread.start()
 
     def _load_children(self, row, *, after=None, merge=False):
         initial = after is None and not merge
@@ -487,7 +522,7 @@ class _CurationWindow:
             self._load_children(parent, after=cursor)
 
     def _poll_catalog_events(self):
-        changed = False
+        refresh_datasets = set()
         latest = {}
         while True:
             try:
@@ -499,41 +534,50 @@ class _CurationWindow:
             if progress.error:
                 self.notice.configure(text=f"{progress.dataset}: catalog indexing error: {progress.error}")
             elif progress.complete:
+                self.catalog_index_complete.add(progress.dataset)
                 self.notice.configure(
                     text=f"{progress.dataset}: indexed {progress.indexed:,} samples"
                     + (f" · {progress.errors:,} unreadable" if progress.errors else "")
                 )
-                changed = True
+                refresh_datasets.add(progress.dataset)
             else:
                 self.notice.configure(
                     text=f"Indexing {progress.dataset}: {progress.indexed:,} indexed / {progress.total:,}"
                 )
-                changed = changed or (
-                    progress.indexed > 0 and time.monotonic() - self.catalog_refresh_at >= 1.0
-                )
-        if changed:
-            for row, kind in tuple(self.row_kind.items()):
-                if kind in ("dataset", "scope") and self.tree.exists(row) and self.tree.item(row, "open"):
-                    self._load_children(row, merge=True)
-            self._refresh_counts()
+                if time.monotonic() - self.catalog_refresh_at >= 1.0:
+                    refresh_datasets.add(progress.dataset)
+        if refresh_datasets:
+            row = self._current_row()
+            visible_path = []
+            while row:
+                scope = self.scopes.get(row)
+                if (
+                    scope is not None and scope.dataset in refresh_datasets
+                    and self.row_kind.get(row) in ("dataset", "scope")
+                    and self.tree.item(row, "open")
+                ):
+                    visible_path.append(row)
+                row = self.tree.parent(row)
+            visible_path.reverse()
+            for row in visible_path:
+                self._load_children(row, merge=True)
+            self._refresh_counts(visible_path)
             self.catalog_refresh_at = time.monotonic()
         if not self.catalog_stop.is_set():
             self._schedule(100, self._poll_catalog_events)
 
-    def _refresh_counts(self):
-        for row in tuple(self.row_kind):
+    def _refresh_counts(self, rows=None):
+        if rows is None:
+            for row in tuple(self.row_kind):
+                if not self.tree.exists(row):
+                    self.row_kind.pop(row, None)
+                    self.row_cursor.pop(row, None)
+                    self.loaded_rows.discard(row)
+            scopes = tuple(self.scopes.items())
+        else:
+            scopes = ((row, self.scopes[row]) for row in rows if row in self.scopes)
+        for row, scope in scopes:
             if not self.tree.exists(row):
-                self.row_kind.pop(row, None)
-                self.row_cursor.pop(row, None)
-                self.loaded_rows.discard(row)
-        for row, scope in tuple(self.scopes.items()):
-            if not self.tree.exists(row):
-                self.scopes.pop(row, None)
-                sample = self.samples.pop(row, None)
-                if sample is not None:
-                    self.sample_rows.pop(sample, None)
-                self.row_kind.pop(row, None)
-                self.row_cursor.pop(row, None)
                 continue
             selected = is_selected(
                 self.rules, scope.dataset, self.samples[row].release, self.samples[row].hierarchy,
@@ -564,6 +608,9 @@ class _CurationWindow:
         if row == self.preview_row:
             return
         self.preview_row = row
+        selected_scope = self.scopes.get(row)
+        if selected_scope is not None:
+            self._ensure_catalog_indexing(selected_scope.dataset)
         self.notice.configure(text="")
         self.preview_error.pack_forget()
         if row in self.row_kind and self.row_kind[row].startswith("more:"):
@@ -583,7 +630,7 @@ class _CurationWindow:
             self.gallery_cursor_stack = [None]
             self.gallery_dataset[sample] = self.scopes[row].dataset
             self.detail.configure(text=f"{sample.source_id}\n2D sample views")
-            self._draw_scene_gallery()
+            self._queue_scene_gallery()
             self.canvas.draw_idle()
             return
         self.open_3d_button.state(["disabled"])
@@ -607,7 +654,7 @@ class _CurationWindow:
             self.gallery_samples = []
         self.gallery_dataset.update({candidate: scope.dataset for candidate in self.gallery_samples})
         self.detail.configure(text=f"{caption}\nScene samples · select a row to inspect its 2D views.")
-        self._draw_scene_gallery()
+        self._queue_scene_gallery()
         self.canvas.draw_idle()
 
     def _change_page(self, direction):
@@ -634,18 +681,29 @@ class _CurationWindow:
         self.gallery_has_more = more
         self.gallery_dataset.update({candidate: scope.dataset for candidate in page})
         self.page_start = 0
-        self._draw_scene_gallery()
+        self._queue_scene_gallery()
         self.canvas.draw_idle()
 
-    def _draw_scene_gallery(self):
+    def _queue_scene_gallery(self):
+        """Immediately show the current selection and cancel stale preview work."""
+        self.gallery_cancel.set()
+        for future in self.gallery_futures:
+            future.cancel()
+        self.gallery_futures.clear()
+        self.gallery_generation += 1
+        generation = self.gallery_generation
+        self.gallery_cancel = Event()
+        self.gallery_pending.clear()
+        self._draw_scene_gallery(generation)
+
+    def _draw_scene_gallery(self, generation):
+        if generation != self.gallery_generation:
+            return
         self.figure.clear()
         self.toolbar.update()
         self.preview_error.pack_forget()
         self.preview_error.configure(text="")
-        for future in self.gallery_futures:
-            future.cancel()
         self.gallery_futures.clear()
-        # Running reads finish into their original queue when the user navigates.
         self.gallery_results = Queue()
         total = len(self.gallery_samples)
         visible = self.gallery_samples[self.page_start:self.page_start + _GALLERY_PAGE_SIZE]
@@ -658,10 +716,7 @@ class _CurationWindow:
         else:
             self.page_controls.pack_forget()
 
-        self.gallery_generation += 1
-        generation = self.gallery_generation
         self.gallery_axes.clear()
-        self.gallery_pending.clear()
         rows = max(1, len(visible))
         if self.gallery_single_sample:
             grid = self.figure.add_gridspec(
@@ -700,20 +755,52 @@ class _CurationWindow:
             self.gallery_axes[sample] = axes
             self.gallery_pending.add(sample)
             self.gallery_futures.append(self.gallery_executor.submit(
-                self._load_gallery_sample, self.gallery_results, generation, index, sample
+                self._load_gallery_sample, self.gallery_results, generation, index, sample,
+                self.gallery_cancel,
             ))
         if self.gallery_samples:
             self.root = self.tree.winfo_toplevel()
             self._schedule(30, self._show_gallery_results, generation)
 
-    def _load_gallery_sample(self, results, generation, index, sample):
+    def _load_gallery_sample(self, results, generation, index, sample, cancel_event):
+        if cancel_event.is_set():
+            return
+        with self.gallery_cache_lock:
+            cached = self.gallery_cache.get(sample)
+            if cached is not None:
+                self.gallery_cache.move_to_end(sample)
+        if cached is not None:
+            if not cancel_event.is_set():
+                results.put((generation, index, sample, cached, None))
+            return
         try:
-            result = self.open_sample(self.gallery_dataset[sample], sample)
+            if self.open_sample_accepts_cancel:
+                result = self.open_sample(
+                    self.gallery_dataset[sample], sample, cancel_event
+                )
+            else:
+                result = self.open_sample(self.gallery_dataset[sample], sample)
             error = None
         except (OSError, RuntimeError, ValueError) as exc:
             result = None
             error = str(exc)
+        if cancel_event.is_set():
+            return
         results.put((generation, index, sample, result, error))
+
+    def _cache_gallery_sample(self, sample, arrays):
+        size = sum(value.nbytes for value in arrays.values())
+        if size > self.gallery_cache_limit:
+            return
+        with self.gallery_cache_lock:
+            previous = self.gallery_cache.pop(sample, None)
+            if previous is not None:
+                self.gallery_cache_bytes -= sum(value.nbytes for value in previous.values())
+            self.gallery_cache[sample] = arrays
+            self.gallery_cache_bytes += size
+            while self.gallery_cache_bytes > self.gallery_cache_limit and self.gallery_cache:
+                _old_sample, old_arrays = self.gallery_cache.popitem(last=False)
+                self.gallery_cache_bytes -= sum(value.nbytes for value in old_arrays.values())
 
     def _show_gallery_results(self, generation):
         import numpy as np
@@ -732,6 +819,8 @@ class _CurationWindow:
             self.gallery_pending.discard(sample)
             if axes is None:
                 continue
+            if error is None:
+                self._cache_gallery_sample(sample, arrays)
             rgb_axis, depth_axis, interpolated_depth_axis, ray_z_axis, histogram_axis = axes
             if error:
                 rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)

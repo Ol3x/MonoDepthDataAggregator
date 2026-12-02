@@ -112,6 +112,23 @@ def _publish(paths, raw_roots, mount, metadata, arrays):
     )
 
 
+def _set_catalog_complete(root, complete):
+    with open_sample_catalog(root) as catalog:
+        catalog.execute(
+            "INSERT INTO curation_state(key,value) VALUES ('complete',?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            ("1" if complete else "0",),
+        )
+
+
+def _finish_catalog(paths, failures):
+    _set_catalog_complete(paths["std"], not bool(failures))
+
+
+def _begin_catalog(root):
+    _set_catalog_complete(root, False)
+
+
 def _catalog_contains(catalog, root, dataset, release, source_id):
     row = catalog.execute(
         "SELECT relative_path FROM samples WHERE sample_name=?",
@@ -133,6 +150,7 @@ def _run_ibims(paths, raw_roots, mount):
     done = 0
     failures = _FailureTally()
     release = "iBims-1 core raw (m1455541)"
+    _begin_catalog(paths["std"])
     with open_sample_catalog(paths["std"]) as catalog:
         for name in names:
             source_id = (CORE / "rgb" / f"{name}.png").as_posix()
@@ -150,6 +168,7 @@ def _run_ibims(paths, raw_roots, mount):
             if done % 10 == 0:
                 _report_progress("iBims-1", done, len(names), failures)
     print(f"iBims-1 complete: {done}/{len(names)}", flush=True)
+    _finish_catalog(paths, failures)
     if failures:
         failures.report("iBims-1")
         raise RuntimeError(f"iBims-1 has {failures.total} unstandardized source images")
@@ -161,6 +180,7 @@ def _run_nyu(paths, raw_roots, mount):
     done = 0
     failures = _FailureTally()
     release = "NYU Depth V2 labeled (1,449-frame release)"
+    _begin_catalog(paths["std"])
     with _open_labeled(paths["raw"]) as (_, _, file), open_sample_catalog(paths["std"]) as catalog:
         for index in range(1449):
             source_id = _text(file, "rawRgbFilenames", index)
@@ -176,6 +196,7 @@ def _run_nyu(paths, raw_roots, mount):
             if done % 100 == 0:
                 _report_progress("NYU-Depth-V2", done, 1449, failures)
     print(f"NYU-Depth-V2 complete: {done}/1449", flush=True)
+    _finish_catalog(paths, failures)
     if failures:
         failures.report("NYU-Depth-V2")
         raise RuntimeError(f"NYU-Depth-V2 has {failures.total} unstandardized source frames")
@@ -190,6 +211,7 @@ def _run_wmg(paths, raw_roots, mount):
     done = 0
     failures = _FailureTally()
     release = "WMGStereo-150k"
+    _begin_catalog(paths["std"])
     with open_sample_catalog(paths["std"]) as catalog:
         for category in _CATEGORIES:
             for image in selections[category]:
@@ -206,6 +228,7 @@ def _run_wmg(paths, raw_roots, mount):
                 if done % 100 == 0:
                     _report_progress("WMGStereo", done, total, failures)
     print(f"WMGStereo complete: {done}/{total}", flush=True)
+    _finish_catalog(paths, failures)
     if failures:
         failures.report("WMGStereo")
         raise RuntimeError(f"WMGStereo has {failures.total} unstandardized source frames")
@@ -236,6 +259,7 @@ def _run_hypersim(paths, raw_roots, mount):
     release = "Hypersim public image release (ICCV 2021)"
     done = 0
     failures = _FailureTally()
+    _begin_catalog(paths["std"])
     with open_sample_catalog(paths["std"]) as catalog:
         for scene, camera, frame in jobs:
             source_id = (Path("evermotion_dataset/scenes") / scene / "images" /
@@ -252,6 +276,7 @@ def _run_hypersim(paths, raw_roots, mount):
             if done % 100 == 0:
                 _report_progress("Hypersim", done, total, failures)
     print(f"Hypersim complete: {done}/{total}; failures={failures.total}", flush=True)
+    _finish_catalog(paths, failures)
     if failures:
         failures.report("Hypersim")
         raise RuntimeError(f"Hypersim has {failures.total} unstandardized source frames")

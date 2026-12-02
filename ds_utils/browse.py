@@ -69,13 +69,13 @@ def published_samples(root, dataset, *, report_error):
         yield sample
 
 
-def read_published_preview(sample, dataset):
+def read_published_preview(sample, dataset, cancel_event=None):
     """Open a catalog entry again and check its identity before reading arrays."""
     try:
         with open_sample(sample.path) as archive:
             if _read_identity(archive, sample.path, dataset) != sample:
                 raise ValueError("catalog identity changed since listing")
-            return _read_preview_arrays(archive)
+            return _read_preview_arrays(archive, cancel_event=cancel_event)
     except _ARCHIVE_ERRORS as exc:
         raise ValueError(f"Cannot preview {sample.path.name}: {exc}") from exc
 
@@ -142,9 +142,9 @@ def main():
                 raise ValueError("no configured standardized dataset directories are available")
             show_curation(
                 catalogs, args.project, rules, default_include, protected_roots,
-                open_sample=lambda dataset, sample: read_published_preview(
+                open_sample=lambda dataset, sample, cancel_event=None: read_published_preview(
                     PublishedSample(sample.release, sample.hierarchy, sample.source_id, sample.path),
-                    dataset,
+                    dataset, cancel_event,
                 ),
             )
             return

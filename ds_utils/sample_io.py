@@ -45,13 +45,19 @@ def read_metadata(archive) -> dict:
     return metadata
 
 
-def read_arrays(archive, *, validate: bool = True) -> dict[str, np.ndarray]:
+def read_arrays(archive, *, validate: bool = True, cancel_event=None) -> dict[str, np.ndarray]:
     fields = set(archive.files)
     expected = {"metadata"} | REQUIRED_ARRAYS
     allowed = expected | OPTIONAL_ARRAYS
     if not expected <= fields <= allowed or len(archive.files) != len(fields):
         raise ValueError("NPZ sample has missing, duplicate or unexpected fields")
-    arrays = {name: np.asarray(archive[name]) for name in sorted(fields - {"metadata"})}
+    arrays = {}
+    for name in sorted(fields - {"metadata"}):
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("sample read cancelled")
+        arrays[name] = np.asarray(archive[name])
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError("sample read cancelled")
     if validate:
         validate_sample_arrays(**arrays)
     return arrays

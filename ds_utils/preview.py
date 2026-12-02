@@ -10,14 +10,14 @@ from .sample import validate_sample_arrays
 from .sample_io import open_sample, read_arrays
 
 
-def read_preview_arrays(path):
+def read_preview_arrays(path, *, cancel_event=None):
     """Read canonical spatial arrays from a local v2 NPZ sample."""
     with open_sample(path) as archive:
-        return _read_preview_arrays(archive)
+        return _read_preview_arrays(archive, cancel_event=cancel_event)
 
 
-def _read_preview_arrays(archive):
-    arrays = read_arrays(archive)
+def _read_preview_arrays(archive, *, cancel_event=None):
+    arrays = read_arrays(archive, cancel_event=cancel_event)
     return {name: arrays[name] for name in ("rgb", "range_m", "rays", "geometry_valid")}
 
 

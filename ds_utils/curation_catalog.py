@@ -112,6 +112,11 @@ def _state_int(connection, key, default=0):
     return int(row[0]) if row else default
 
 
+def _state_text(connection, key, default=""):
+    row = connection.execute("SELECT value FROM curation_state WHERE key=?", (key,)).fetchone()
+    return row[0] if row else default
+
+
 def _set_state(connection, key, value):
     connection.execute(
         "INSERT INTO curation_state(key,value) VALUES (?,?) "
@@ -121,14 +126,44 @@ def _set_state(connection, key, value):
 
 
 def _catalog_identity(connection):
-    total = connection.execute("SELECT COALESCE(MAX(ordinal)+1,0) FROM samples").fetchone()[0]
-    first = connection.execute(
-        "SELECT sample_name FROM samples ORDER BY ordinal LIMIT 1"
+    digest = sha256()
+    total = 0
+    maximum_ordinal = -1
+    for sample_name, relative_path, ordinal in connection.execute(
+        "SELECT sample_name,relative_path,ordinal FROM samples ORDER BY ordinal"
+    ):
+        digest.update(json.dumps(
+            [sample_name, relative_path, ordinal], ensure_ascii=True, separators=(",", ":")
+        ).encode("ascii"))
+        digest.update(b"\n")
+        total += 1
+        maximum_ordinal = ordinal
+    return total, maximum_ordinal + 1, digest.hexdigest()
+
+
+def _catalog_matches_index(source, index):
+    """Return true only when every authoritative identity has matching metadata."""
+    count, extent, digest = _catalog_identity(source)
+    if _state_int(index, "complete") != 1:
+        return False
+    if (_state_int(index, "catalog_count", -1) != count
+            or _state_int(index, "catalog_extent", -1) != extent
+            or _state_text(index, "catalog_digest") != digest):
+        return False
+    indexed = index.execute("SELECT COUNT(*) FROM curation_samples").fetchone()[0]
+    errors = index.execute("SELECT COUNT(*) FROM curation_errors").fetchone()[0]
+    if indexed + errors != count:
+        return False
+    mismatch = index.execute(
+        "SELECT 1 FROM source.samples s "
+        "LEFT JOIN curation_samples c ON c.sample_name=s.sample_name "
+        "LEFT JOIN curation_errors e ON e.sample_name=s.sample_name "
+        "WHERE (c.sample_name IS NULL AND e.sample_name IS NULL) "
+        "OR (c.sample_name IS NOT NULL AND c.relative_path<>s.relative_path) "
+        "UNION ALL SELECT 1 FROM curation_samples c LEFT JOIN source.samples s "
+        "ON s.sample_name=c.sample_name WHERE s.sample_name IS NULL LIMIT 1"
     ).fetchone()
-    last = connection.execute(
-        "SELECT sample_name FROM samples ORDER BY ordinal DESC LIMIT 1"
-    ).fetchone()
-    return total, first[0] if first else "", last[0] if last else ""
+    return mismatch is None
 
 
 def _register_metadata(connection, sample_name, relative_path, metadata):
@@ -188,11 +223,6 @@ def register_published_sample(root, sample_name, relative_path, metadata):
         ).fetchone() is None:
             raise ValueError(f"published sample is missing from its identity catalog: {sample_name}")
         _register_metadata(connection, sample_name, relative_path, metadata)
-        total = connection.execute(
-            "SELECT COALESCE(MAX(ordinal)+1,0) FROM samples"
-        ).fetchone()[0]
-        indexed = _state_int(connection, "indexed_count")
-        _set_state(connection, "complete", int(indexed == total))
 
 
 def _record_error(connection, sample_name, relative_path, message):
@@ -213,44 +243,65 @@ def backfill_catalog(root, dataset, index_path, report_progress, stop_event: Eve
 
     try:
         with open_sample_catalog(root, recover=False, readonly=True) as source:
-            total, first, last = _catalog_identity(source)
-            ready = source.execute(
-                "SELECT value FROM curation_state WHERE key='complete'"
-            ).fetchone()
-            if ready is not None and ready[0] == "1":
-                indexed = source.execute("SELECT value FROM curation_state WHERE key='indexed_count'").fetchone()
-                report_progress(CatalogProgress(dataset, int(indexed[0]) if indexed else total, 0, total, total, True))
-                return
-        with _index_connection(index_path) as connection:
-            if _state_int(connection, "complete"):
-                previous_total = _state_int(connection, "catalog_total", 0)
-                previous_first = connection.execute(
-                    "SELECT value FROM curation_state WHERE key='catalog_first'"
-                ).fetchone()
-                previous_last = connection.execute(
-                    "SELECT value FROM curation_state WHERE key='catalog_last'"
-                ).fetchone()
-                replaced = (
-                    total < previous_total
-                    or (previous_first and previous_first[0] != first)
-                    or (total == previous_total and previous_last and previous_last[0] != last)
+            total, _extent, _digest = _catalog_identity(source)
+            with _index_connection(index_path) as connection:
+                connection.execute("ATTACH DATABASE ? AS source", (Path(root, ".sample-catalog.sqlite3").as_uri() + "?mode=ro",))
+                if _catalog_matches_index(source, connection):
+                    report_progress(CatalogProgress(
+                        dataset, _state_int(connection, "indexed_count"),
+                        _state_int(connection, "error_count"), total, total, True,
+                    ))
+                    return
+                current_identity = _catalog_identity(source)
+                previous_identity = (
+                    _state_int(connection, "catalog_count", -1),
+                    _state_int(connection, "catalog_extent", -1),
+                    _state_text(connection, "catalog_digest"),
                 )
-                if replaced:
-                    for table in (
-                        "curation_samples", "curation_releases", "curation_nodes",
-                        "curation_errors", "curation_state",
-                    ):
-                        connection.execute(f"DELETE FROM {table}")
-    except sqlite3.Error:
-        pass
+                connection.execute(
+                    "DELETE FROM curation_samples WHERE sample_name NOT IN "
+                    "(SELECT sample_name FROM source.samples)"
+                )
+                connection.execute(
+                    "DELETE FROM curation_errors WHERE sample_name NOT IN "
+                    "(SELECT sample_name FROM source.samples)"
+                )
+                if previous_identity != current_identity:
+                    connection.execute("DELETE FROM curation_releases")
+                    connection.execute("DELETE FROM curation_nodes")
+                    _set_state(connection, "indexed_count", 0)
+                    _set_state(connection, "error_count", 0)
+                rows = connection.execute(
+                    "SELECT sample_name,relative_path,release,hierarchy_json,source_id "
+                    "FROM curation_samples ORDER BY sample_name"
+                ).fetchall()
+                if previous_identity != current_identity:
+                    connection.execute("DELETE FROM curation_samples")
+                    for sample_name, relative_path, release, hierarchy_json, source_id in rows:
+                        _register_metadata(connection, sample_name, relative_path, {
+                            "release": release, "hierarchy": json.loads(hierarchy_json),
+                            "source_id": source_id,
+                        })
+                _set_state(connection, "indexed_count", len(rows))
+                _set_state(connection, "error_count", connection.execute(
+                    "SELECT COUNT(*) FROM curation_errors"
+                ).fetchone()[0])
+                _set_state(connection, "catalog_count", current_identity[0])
+                _set_state(connection, "catalog_extent", current_identity[1])
+                _set_state(connection, "catalog_digest", current_identity[2])
+                _set_state(connection, "complete", 0)
+    except sqlite3.Error as exc:
+        report_progress(CatalogProgress(dataset, 0, 0, 0, 0, False, f"{type(exc).__name__}: {exc}"))
+        return
 
     try:
         with open_sample_catalog(root, recover=False, readonly=True) as source, _index_connection(index_path) as connection:
-            total, _first, _last = _catalog_identity(source)
+            total, _extent, _digest = _catalog_identity(source)
             last = _state_int(connection, "scanned_ordinal", -1)
+            indexed_count = connection.execute("SELECT COUNT(*) FROM curation_samples").fetchone()[0]
+            error_count = connection.execute("SELECT COUNT(*) FROM curation_errors").fetchone()[0]
             report_progress(CatalogProgress(
-                dataset, _state_int(connection, "indexed_count"),
-                _state_int(connection, "error_count"), max(last + 1, 0), total, False,
+                dataset, indexed_count, error_count, max(last + 1, 0), total, False,
             ))
     except Exception as exc:
         report_progress(CatalogProgress(dataset, 0, 0, 0, 0, False, f"{type(exc).__name__}: {exc}"))
@@ -260,9 +311,7 @@ def backfill_catalog(root, dataset, index_path, report_progress, stop_event: Eve
         while not stop_event.is_set():
             with open_sample_catalog(root, recover=False, readonly=True) as source, _index_connection(index_path) as connection:
                 last = _state_int(connection, "scanned_ordinal", -1)
-                total = source.execute(
-                    "SELECT COALESCE(MAX(ordinal)+1,0) FROM samples"
-                ).fetchone()[0]
+                total = _catalog_identity(source)[1]
                 rows = source.execute(
                     "SELECT s.sample_name,s.relative_path,s.ordinal "
                     "FROM samples AS s WHERE s.ordinal>? "
@@ -271,20 +320,17 @@ def backfill_catalog(root, dataset, index_path, report_progress, stop_event: Eve
                 ).fetchall()
             if not rows:
                 with open_sample_catalog(root, recover=False, readonly=True) as source, _index_connection(index_path) as connection:
-                    total = source.execute(
-                        "SELECT COALESCE(MAX(ordinal)+1,0) FROM samples"
-                    ).fetchone()[0]
-                    last = _state_int(connection, "scanned_ordinal", -1)
-                    if total and last < total - 1:
-                        # The remaining rows may already be indexed or have a
-                        # recorded error. Advance the checkpoint to the current end.
-                        _set_state(connection, "scanned_ordinal", total - 1)
-                        last = total - 1
+                    connection.execute("ATTACH DATABASE ? AS source", (Path(root, ".sample-catalog.sqlite3").as_uri() + "?mode=ro",))
+                    total, extent, digest = _catalog_identity(source)
+                    last = extent - 1
+                    _set_state(connection, "scanned_ordinal", last)
+                    _set_state(connection, "complete", 0)
+                    _set_state(connection, "catalog_count", total)
+                    _set_state(connection, "catalog_extent", extent)
+                    _set_state(connection, "catalog_digest", digest)
                     _set_state(connection, "complete", 1)
-                    _set_state(connection, "catalog_total", total)
-                    identity = _catalog_identity(source)
-                    _set_state(connection, "catalog_first", identity[1])
-                    _set_state(connection, "catalog_last", identity[2])
+                    if not _catalog_matches_index(source, connection):
+                        raise RuntimeError("curation index failed exact source-catalog reconciliation")
                     progress = CatalogProgress(
                         dataset, _state_int(connection, "indexed_count"),
                         _state_int(connection, "error_count"), max(last + 1, 0), total, True,
@@ -311,12 +357,12 @@ def backfill_catalog(root, dataset, index_path, report_progress, stop_event: Eve
                     _record_error(connection, sample_name, relative_path, message)
                 _set_state(connection, "scanned_ordinal", rows[-1][2])
                 with open_sample_catalog(root, recover=False, readonly=True) as source:
-                    total = source.execute(
-                    "SELECT COALESCE(MAX(ordinal)+1,0) FROM samples"
-                    ).fetchone()[0]
+                    total = _catalog_identity(source)[1]
                 progress = CatalogProgress(
-                    dataset, _state_int(connection, "indexed_count"),
-                    _state_int(connection, "error_count"), rows[-1][2] + 1, total, False,
+                    dataset,
+                    connection.execute("SELECT COUNT(*) FROM curation_samples").fetchone()[0],
+                    connection.execute("SELECT COUNT(*) FROM curation_errors").fetchone()[0],
+                    rows[-1][2] + 1, total, False,
                 )
             if progress.scanned % (_BATCH_SIZE * 4) < batch_size:
                 report_progress(progress)
@@ -335,33 +381,36 @@ class CurationCatalog:
         self._source_checked_at = 0.0
         try:
             with open_sample_catalog(self.root, recover=False, readonly=True) as source:
-                row = source.execute(
-                    "SELECT value FROM curation_state WHERE key='complete'"
-                ).fetchone()
-                self.source_ready = row is not None and row[0] == "1"
+                ready = source.execute("SELECT value FROM curation_state WHERE key='complete'").fetchone()
+            self.source_ready = ready is not None and ready[0] == "1"
         except (OSError, sqlite3.Error):
             pass
         self._source_checked_at = time.monotonic()
 
     @contextmanager
     def _connection(self):
-        now = time.monotonic()
-        if not self.source_ready and now - self._source_checked_at >= 1.0:
-            self._source_checked_at = now
-            try:
-                with open_sample_catalog(self.root, recover=False, readonly=True) as source:
-                    row = source.execute(
-                        "SELECT value FROM curation_state WHERE key='complete'"
-                    ).fetchone()
-                    self.source_ready = row is not None and row[0] == "1"
-            except (OSError, sqlite3.Error):
-                pass
-        if self.source_ready:
-            with open_sample_catalog(self.root, recover=False, readonly=True) as connection:
-                yield connection
-        else:
-            with _index_connection(self.index_path) as connection:
-                yield connection
+        self._source_checked_at = time.monotonic()
+        try:
+            with open_sample_catalog(self.root, recover=False, readonly=True) as source:
+                ready = source.execute("SELECT value FROM curation_state WHERE key='complete'").fetchone()
+                self.source_ready = ready is not None and ready[0] == "1"
+                if self.source_ready:
+                    yield source
+                    return
+                with _index_connection(self.index_path) as index:
+                    # Keep a partial cache usable, but reject rows that no
+                    # longer resolve to the authoritative sample catalog.
+                    index.execute("ATTACH DATABASE ? AS source", (Path(self.root, ".sample-catalog.sqlite3").as_uri() + "?mode=ro",))
+                    index.execute(
+                        "DELETE FROM curation_samples WHERE sample_name NOT IN "
+                        "(SELECT sample_name FROM source.samples)"
+                    )
+                    yield index
+                    return
+        except (OSError, sqlite3.Error):
+            self.source_ready = False
+        with _index_connection(self.index_path) as connection:
+            yield connection
 
     def status(self):
         if not self.root.is_dir():
@@ -373,7 +422,7 @@ class CurationCatalog:
             return CatalogProgress(
                 self.dataset, _state_int(connection, "indexed_count"),
                 _state_int(connection, "error_count"), total if self.source_ready else max(last + 1, 0), total,
-                bool(_state_int(connection, "complete")),
+                self.source_ready,
             )
 
     def total_count(self):
