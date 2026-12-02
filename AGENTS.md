@@ -8,7 +8,7 @@ Build an open-source, model-agnostic framework for monocular depth dataset stand
 
 Independently identify and implement improvements that maximize the project's scientific value and practical usefulness.
 
-## Core performance metrics
+## Core performance KPIs
 
 Evaluate development progress primarily against three metrics.
 
@@ -16,40 +16,56 @@ Evaluate development progress primarily against three metrics.
 
 Maximize the total number of unique real samples that the current framework can correctly standardize, visualize, curate and aggregate.
 
-This metric measures the processing capabilities of the software, not the number of standardized samples currently stored on disk.
+This metric measures demonstrated end-to-end functionality on real samples and must be computed automatically by the software itself.
+
+The software must provide an authoritative, reproducible count of supported samples reflecting the actual data accessible through `curate`. Do not rely on manual counting, agent estimates or independently maintained progress records to evaluate this metric.
 
 A sample counts as supported when, to the best of our evidence-based knowledge:
 
-- The current implementation can generate a standardized sample satisfying the canonical sample contract.
+- The sample has been standardized and is currently stored in a representation that satisfies the canonical sample contract and corresponds to the output of the current implementation.
 - Its geometry, depth, rays, RGB and validity masks are correct and mutually consistent.
 - Its source identity and provenance are preserved.
-- The resulting sample is usable throughout the framework.
+- The standardized sample is automatically discoverable, accessible, visualizable, curatable and aggregatable through the unified `curate` application, without manual intervention or subsequent repair.
 
-Support must be established through representative real-data validation and justified generalization to the relevant source data. Exhaustive conversion and permanent storage are not required to demonstrate support.
+Up-to-date standardized data is necessary but not sufficient to establish support. Validate scientific correctness and the complete user-facing workflow through representative real-data validation.
 
-Distinguish supported, unsupported and unverified samples. Do not extrapolate validation to source data with materially different or unverified characteristics.
+Validation may generalize across samples with equivalent characteristics, but only samples satisfying all the above conditions count as supported.
 
-Prioritize scalable, efficient, incremental and resumable standardization.
+Distinguish supported, unsupported and unverified samples.
 
-Generating additional outputs using an already validated implementation does not, by itself, constitute development progress.
+Prioritize scalable and efficient expansion of demonstrated sample support.
 
-Do not inflate this metric through duplication, invalid conversions or artificial samples.
+### 2. Quality-weighted number of fully processed datasets
 
-### 2. Number and quality of fully processed datasets
+Maximize the sum of the scientific quality coefficients of fully processed datasets.
 
-Maximize the number and scientific value of datasets that have been fully processed using the current implementation.
+Each dataset is assigned a scientific quality coefficient between 0 and 1. The KPI is the sum of these coefficients across datasets validated as complete by human maintainers.
 
-A dataset counts as fully processed when all its eligible source samples have been correctly standardized and are usable throughout the framework.
+Each dataset contributes at most once to this metric.
 
-Partially processed datasets, obsolete standardized outputs and successful conversions of representative subsets do not count as completed datasets.
+A dataset contributes to this KPI only after explicit validation of its completion by a human maintainer in `.agent/DATASET_VALIDATION.md`.
 
-Report partial processing separately, including the number of processed, remaining, failed and unsupported samples. Do not silently exclude samples to claim completion.
+This document is also the authoritative source of dataset quality coefficients. Only human maintainers may assign or modify official coefficients. The agent may propose coefficients supported by scientific evidence.
+
+The agent may nominate a dataset for human validation when it considers that most of its standardizable source samples satisfy the supported sample criteria, the original logical dataset hierarchy is preserved, and remaining limitations are understood and documented.
+
+For each nominated dataset, provide the evidence necessary for human evaluation, including processing coverage, scientific validation, known limitations and remaining unprocessed or unsupported samples.
+
+Distinguish datasets validated as complete by human maintainers from datasets awaiting human validation. Only the former count toward the official KPI.
+
+The agent must never create, modify or fabricate human validation decisions. Subsequent changes that invalidate the evidence underlying a previous validation require renewed human validation.
+
+Report the official quality-weighted KPI value, the number of human-validated datasets and the number of datasets awaiting human validation.
+
+Report partial processing separately, including the number of processed, supported, remaining, failed and unsupported samples. Identify and resolve discrepancies between processed and supported sample counts. Do not silently exclude samples to claim completion.
+
+Continue useful development and processing without waiting for human validation.
 
 Favor completing the processing of a dataset before beginning another dataset integration, unless a genuine blocker or higher-value objective justifies changing priorities.
 
-Prioritize datasets according to their scientific value, including depth accuracy, calibration reliability, resolution, completeness, diversity, relevance and complementarity.
+Prioritize dataset processing according to the expected improvement in the quality-weighted KPI, considering the effort required.
 
-Base quality assessments on published evidence and independent measurements rather than invented scores.
+Base proposed quality coefficients on published evidence and independent measurements of depth accuracy, calibration reliability, resolution, completeness, diversity, relevance and complementarity.
 
 ### 3. User satisfaction
 
@@ -67,7 +83,7 @@ Consider:
 
 Actual user feedback takes precedence over assumed preferences.
 
-Maintain `.agent/USER_REVIEW.md` as the interface for user feedback, defect reports and decisions requiring human input. Do not fabricate satisfaction measurements or user feedback.
+Maintain `.agent/USER_REVIEW.md` as the interface for user feedback and user-reported defects. Do not fabricate satisfaction measurements or user feedback.
 
 ## Development priorities
 
@@ -95,7 +111,7 @@ Users should not need to understand internal modules, dataset-specific adapters,
 
 Treat unnecessary code, commands, dependencies, configuration options and documentation as liabilities rather than achievements.
 
-Backward compatibility is not an objective unless it provides demonstrated user value.
+Backward compatibility is not an objective in general.
 
 Simplicity, coherence, reproducibility and ease of use are fundamental components of user satisfaction.
 
@@ -159,29 +175,29 @@ Standardization must support incremental processing, interruption recovery, dete
 
 Standardized data is disposable and reproducible from raw data.
 
-Whenever a modification to standardization logic, geometry, sample representation or storage format invalidates existing standardized outputs, you are explicitly authorized and required to delete the affected obsolete outputs and regenerate them using the current implementation.
+Standardized data is obsolete whenever running the current standardization implementation on the same source data would produce different standardized content, metadata or representation.
 
-Do not request additional permission for this operation. Do not retain obsolete standardized data or implement migration mechanisms merely to preserve previously generated outputs.
+Whenever standardized data becomes obsolete, you are explicitly authorized and required to delete the affected outputs and regenerate them using the current implementation. Do not request additional permission for this operation. Do not retain obsolete standardized data or implement migration mechanisms merely to preserve previously generated outputs.
+
+The framework must automatically detect and prevent the use of obsolete standardized data. Do not rely on the user or agent to manually identify inconsistencies after implementation changes.
 
 Validate reproducibility by executing the current standardization pipeline from raw data. Existing outputs cannot substitute for this validation.
 
-Supported sample count measures the capabilities of the current software. Fully processed dataset count measures actual completed processing.
-
-Deleting standardized outputs does not reduce supported sample count, provided the current implementation remains capable of correctly processing the corresponding raw data. However, an affected dataset no longer counts as fully processed until its standardized outputs have been regenerated.
-
-Obsolete outputs count toward neither metric. Temporary reductions in the number of fully processed datasets are acceptable when required to improve correctness, reproducibility or maintainability.
+Temporary reductions in the core metrics resulting from deletion and regeneration of standardized data are acceptable when required to improve correctness, reproducibility or maintainability.
 
 This authorization applies exclusively to affected standardized data and associated generated visualization artifacts in the configured output directories. Raw datasets, user configurations and curation projects must remain untouched. Storage safety checks remain mandatory.
-
-Preserve original dataset hierarchy independently of physical storage organization.
 
 Keep local configuration, credentials, private paths and generated datasets outside version control.
 
 ## Visualization, curation and aggregation
 
-Provide usable visualization and interactive curation of standardized datasets.
+Consistency between standardized data and the `curate` application must be enforced by construction.
 
-Preserve the original logical dataset hierarchy and allow exploration and selection at meaningful hierarchy levels.
+New valid samples must automatically become accessible, and deleted or obsolete samples must automatically become unavailable, including while the application is running.
+
+Enforce this invariant through shared architectural mechanisms and automated regression checks. Eliminate underlying causes of inconsistencies rather than relying on repeated manual repairs, index rebuilding, application restarts or agent intervention.
+
+Preserve the original logical dataset hierarchy independently of standardized data physical storage organization, and allow exploration and selection at meaningful hierarchy levels.
 
 Visualization must respect the canonical camera convention and support the complete valid point cloud without arbitrary subsampling.
 
@@ -209,13 +225,10 @@ Use Mamba or Micromamba with the dedicated environment `monodepth-data-aggregato
 
 Independently pursue the project objectives within the available resources and permissions.
 
-The external controller manages scheduling, execution budgets and subscription usage. Respect its limits.
-
 Maintain concise, persistent information about:
 
-- Current values of the core metrics.
+- References to the authoritative sources of the core KPI values.
 - Important development decisions.
-- Scientific validation evidence.
 - Outstanding problems and user feedback.
 - Information necessary to resume unfinished work.
 
@@ -225,6 +238,12 @@ Preserve unrelated maintainer changes. Respect sandbox restrictions and authoriz
 
 Do not modify the fundamental project objectives without explicit maintainer approval.
 
-Continue useful development without requiring routine human intervention. Request human input when a genuine decision, authorization or unresolved requirement makes it necessary.
+Continue useful development without requiring routine human intervention.
+
+Document in `.agent/BLOCKERS.md` any obstacle that significantly prevents autonomous progress and cannot be resolved within the available capabilities, resources or permissions.
+
+Describe the obstacle, its impact on the project and any intervention that would enable further progress. Continue pursuing unaffected objectives without waiting for maintainer intervention.
+
+Keep this document concise and up to date, removing resolved obstacles.
 
 The objective is sustained improvement of the project, not completion of a prescribed development procedure.

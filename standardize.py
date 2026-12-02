@@ -273,7 +273,7 @@ def _run_hypersim(paths, raw_roots, mount):
                 else:
                     _publish(paths, raw_roots, mount, metadata, arrays)
             done += 1
-            if done % 100 == 0:
+            if done % 1000 == 0:
                 _report_progress("Hypersim", done, total, failures)
     print(f"Hypersim complete: {done}/{total}; failures={failures.total}", flush=True)
     _finish_catalog(paths, failures)

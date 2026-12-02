@@ -1,5 +1,36 @@
 # Persistent development log
 
+## 2026-12-02 — Resumed configured standardization
+
+- Confirmed the configured output volume is the read-write `/dev/sda1`
+  mount (`/datasets/std_mdda`), with about 6.0 TB free at the start. Used the
+  dedicated environment's Python executable directly because Micromamba could
+  not open its default process lock under the sandbox.
+- Ran `python -m standardize` against the configured raw trees. iBims-1 and
+  labeled NYU reconciled as 100/100 and 1,449/1,449 with no failures.
+- Hypersim scanned all 73,403 discovered color-frame candidates. The current
+  catalog contains 61,547 readable archive paths; 11,856 candidates failed
+  conversion, so this release remains incomplete. At least 5,159 failures
+  reported disagreement between published range and world positions, camera
+  center or scene scale. Additional grouped errors included inferred-ray-map
+  residuals over the 0.002 threshold; the complete diagnostic output exceeded
+  the tool output limit, so other failure causes remain unreported here.
+- WMGStereo was interrupted at the user's request. The last process report was
+  127,700/163,396 scanned with zero conversion failures and 35,696 not yet
+  scanned. It exited with status 130. The post-stop catalog has 127,746 rows,
+  127,745 regular archives and one reserved path with no archive:
+  `00/00/31/12/deddb079e04bce2c8d48cc6923837c4dc136087c537188272fa9da39a0d3e347.npz`.
+  The catalog completion flag is `0`. The allocator reuses the same identity
+  and ordinal, and the writer publishes atomically, so rerunning
+  `python -m standardize` safely retries it and skips completed files. Raw
+  data was not modified. Processing remains stopped for the user's discussion.
+- No adapter, configuration or raw data changed. Supported-sample evidence
+  and fully processed dataset counts are unchanged by generating more outputs.
+- Increased only Hypersim's progress print interval from 100
+  to 1,000 frames. A captured run's verbose progress crowded its grouped
+  failure summary out of the tool output; the current live process had already
+  imported the prior code, so this affects future invocations only.
+
 ## 2026-12-01 — WMGStereo full-release partial processing and throughput audit
 
 - Resumed the supported WMGStereo adapter against the configured raw release after confirming the raw and `std` paths share the mounted `/dev/sda1` volume, which reports as rotational and read-write. Storage preflight passed with about 10.9 TB free and a 5 TB reserve.
@@ -15,18 +46,20 @@
 - Supported-sample and completed-dataset counts did not change. On the configured 7,638-row catalog, cold project-cache startup reached the first Tk update in 406 ms and background indexing completed in 7.4 s; one stale Hypersim identity row points to a missing archive. A temporary 20-million-row SQLite fixture reached first Tk update in 213 ms, with 0.16–0.20 ms release, hierarchy and sample page queries. These synthetic rows establish query scaling only, not real-sample support.
 - All 114 tests passed in the Mamba environment with the desktop display enabled, including the updated lazy-tree and paging tests. The test suite also passed package construction with the new module included.
 
-## Current KPI snapshot — 2026-12-01
+## Current KPI snapshot — 2026-12-02
 
 - **Supported sample evidence:** 1,948 unique real samples directly audited:
   1,449 NYU labeled, 100 iBims-1 core, 300 WMGStereo across three categories,
   and 99 Hypersim (97 sequence frames plus two inferred-ray frames).
 - **Fully processed releases:** 2 (NYU labeled, 1,449/1,449; iBims-1 core,
   100/100). This does not claim that broader iBims-1 releases are complete.
-- **Partial processing:** Hypersim has 6,117 readable archives from 73,403
-  color-frame candidates. Its interrupted pass had traversed 6,500 candidates,
-  with 442 failures and one stale catalog row lacking a file. WMGStereo has
-  7,666 readable archives, all in Flying, from 163,396 source frames; 155,730
-  remain. The configured output volume has about 9.8 TB free.
+- **Partial processing:** Hypersim has 61,547 readable archives from 73,403
+  color-frame candidates; its latest full pass recorded 11,856 failures.
+  WMGStereo has 127,745 regular archives from 163,396 source frames and one
+  catalog reservation without an archive after the requested interruption.
+  The last run report scanned 127,700 frames with zero failures and 35,696
+  unscanned; the catalog completion flag is false. Both releases remain
+  incomplete. The configured output volume had about 4.94 TB free afterward.
 - HAMMER and DIODE adapters remain scientifically gated; RDR2 raw is absent;
   structured3D and irs remain unconfigured. See QUALITY.md for evidence and
   uncertainties.
