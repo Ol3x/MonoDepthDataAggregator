@@ -1,5 +1,109 @@
 # Persistent development log
 
+## 2026-12-03 — Authoritative live sample state for curation
+
+- Replaced curation's separate project-local index and background archive
+  backfill with paged read-only queries against `.sample-catalog.sqlite3`, the
+  same database used by publication, wiping and source-state KPI accounting.
+  The GUI watches SQLite's committed-data version and refreshes expanded rows;
+  it no longer scans archives, indexes old samples or waits for a rebuild.
+- Successful publication now commits hierarchy/catalog entries and source
+  state with the authoritative sample catalog update. `wipe` sets a committed
+  unavailable marker and clears support status before deleting files, then
+  clears catalog rows. Live `curate` sessions therefore hide wiped data
+  immediately. Catalog recovery preserves this marker if wiping is interrupted.
+- Added regressions for publication visible to an open catalog, publication
+  visible in an already-running GUI, wipe visibility and interrupted-wipe
+  recovery. All 115 project tests pass (three Tk tests are skipped by the
+  headless default run); the three GUI tests also pass with the desktop flag.
+  `git diff --check` passes. Standardized archive contents and the fingerprinted
+  conversion implementation did not change, so no wipe/regeneration was
+  needed. Standardization remains stopped at the previously recorded
+  126,659 WMGStereo processed checkpoint.
+- Remaining review: the existing one WMGStereo catalog reservation from the
+  interrupted processing run has no archive and is correctly not curatable.
+  It will be retried by a future `standardize` run; no backfill is required.
+
+## 2026-12-02 to 2026-12-03 — Current-pipeline processing
+
+- The live `python -m curate --status` initially showed current iBims-1 and
+  labeled NYU outputs (100/100 and 1,449/1,449), while Hypersim and WMGStereo
+  inventories were unavailable. The configured `/dev/sda1` output volume was
+  mounted read-write with 8.9 TB free; Hypersim and WMGStereo output catalogs
+  had been cleared. Raw paths remain those in the local configuration.
+- Started `python -m standardize` with the dedicated environment against
+  current raw data. iBims-1 and NYU completed without failures. The Hypersim
+  scan completed all 73,403 sources. The final catalog
+  reports 61,547 processed (99 supported, 61,448 unverified), 11,756
+  unsupported and 100 failed. The conversion loop logged 11,856 errors; its
+  message summary grouped many distinct errors as “other.” A read-only catalog
+  aggregation gave exact per-source counts: 5,730 inferred ray-map
+  disagreements, 5,159 published-range/world-position disagreements, 435
+  frames with positions that cannot define rays, 366 HDR/entity-ID violations,
+  65 invalid camera pose/scene-scale records, one other unsupported conversion,
+  and 100 HDF5 signature failures. The 11,756 unsupported plus 100 failed
+  records account for all errors. A raw-data comparison in
+  `ai_016_009/cam_02` also showed a frame-level range discrepancy: frame 0 had
+  maximum relative error 2.085% (73.1% of rendered pixels passed the current
+  tolerance), while frame 49 had all pixels pass (maximum 0.207%). No
+  thresholds were changed. See the Hypersim dataset page for details.
+  A representative ray-map rejection in `ai_026_009/cam_00/frame.0000` had
+  median inferred projective-ray L2 error 0.598, p95 1.945 and maximum 2.000.
+  Transposing the stored pose matrix did not improve the fit; the local copy
+  lacks both expected camera-parameter CSV paths. Whether the source is
+  non-projective or its world positions/pose are inconsistent remains unknown.
+  Unsupported details and unresolved causes must be reviewed before any change
+  to the scientific thresholds. The run has advanced to WMGStereo, whose
+  inventory has 163,396 candidates. Its 5 TB reserve check passed with 7.6 TB
+  free; at the latest status read, WMGStereo had processed 126,659/163,396
+  candidates with 178 samples in the 300-member supported cohort. The volume
+  reports 4.6 TB free as outputs accumulate. The overall status reports
+  1,826 supported samples (1,449 NYU, 100 iBims-1, 99 Hypersim and 178
+  WMGStereo), zero human-validated datasets and two awaiting human validation.
+- Human completion-validation nominations, with no official decisions or
+  coefficients entered:
+  - iBims-1 core raw: 100/100 processed and supported; 0 remaining, failed,
+    unsupported or unverified. The full core list has independent plane checks
+    across 8,540,098 labeled pixel-plane comparisons. Known scope limits and
+    unverified reuse terms are documented in `docs/datasets/ibims-1.md`.
+  - NYU Depth V2 labeled: 1,449/1,449 processed and supported; 0 remaining,
+    failed, unsupported or unverified. The full projected grid has independent
+    correspondence checks across 304,610,651 projected pixels. Metric sensor
+    accuracy, acquisition terms, and the official split mapping remain open;
+    see `docs/datasets/nyu-depth-v2.md`.
+  These are nominations for human review only. The authoritative validation
+  table and official weighted KPI remain unchanged.
+- Corrected `docs/datasets/wmg-stereo.md`, which had described the 300-frame
+  scientific support cohort as if it were the standardizer's output limit.
+  The page now distinguishes full-release conversion from the audited cohort.
+  Early unsupported errors mostly concern disagreement between published
+  range and world positions; some inferred projective ray-map residuals exceed
+  the documented 0.002 bound. Do not relax scientific thresholds without new
+  evidence.
+- At the subsequent live read (12,515 processed, 1,153 unsupported), grouped
+  unsupported causes were 612 range/world-position disagreements, 449 ray-map
+  residuals over 0.002, 87 HDR/entity-value violations and 5 camera pose or
+  scale errors. These are moving counts, not final release totals.
+- At 47,000 scanned, the KPI showed 100 retryable Hypersim read failures, all
+  with an HDF5 signature error. A read-only check found 73 zero-byte files,
+  one nonzero all-zero file (`ai_038_010/cam_00/frame.0026`), 26 files that
+  open successfully now, and no other nonzero unreadable files. Re-run
+  standardization after this pass to retry the 27 nonzero files; the 74
+  malformed raw files remain untouched and must stay unsupported/failed.
+- The WMGStereo run was interrupted at the user's request after 126,600
+  progress messages; the final catalog snapshot is 126,659 processed and
+  36,737 remaining, with zero failed or unsupported and 178 supported. Resume
+  using `python -m standardize`; it skips completed samples. Hypersim's
+  grouped errors are available in the process output, and WMGStereo is now
+  being processed. The historical notes below describe
+  older processing states and must not be used as current counts.
+- After the WMGStereo pass, reconcile its final sample states and independently
+  validate representative saved/raw samples beyond the 300-frame cohort. Decide
+  from per-sample calibration checks and cross-view evidence whether support
+  can be generalized. Preserve the current support scope until that evidence
+  is reviewed; any implementation change will require current-pipeline
+  regeneration under the authorized obsolete-output lifecycle.
+
 ## 2026-12-02 — Incremental KPI and output lifecycle alignment
 
 - Replaced archive/raw-tree status reconciliation with counters derived from

@@ -119,3 +119,35 @@ world-position consistency gate, and the two additional frames passed the
 independent ray-map comparison above. Other standardized Hypersim frames are
 reported as unverified. This sample-level scope does not constitute a human
 completion validation of the dataset.
+
+## Full-release processing evidence (2026-12-03)
+
+The current standardizer scanned all 73,403 discovered color-frame candidates.
+The shared catalog reports 99 supported samples, 61,448 unverified successful
+conversions, 11,756 unsupported conversions and 100 failed HDF5 reads. The
+unsupported records group into 5,730 inferred ray-map disagreements, 5,159
+published-range/world-position disagreements, 435 frames with rendered
+positions that cannot define rays, 366 HDR/entity-ID violations, 65 invalid
+camera pose or scene-scale records and one other conversion error. The 100
+read failures report an HDF5 signature error. These are sample counts, not
+unique scenes; multiple frames from one scene/camera can fail for different
+reasons. The output inventory is fully accounted for, but the release is not
+fully processed or nominated for maintainer completion validation.
+
+A read-only comparison illustrates why range and world-position consistency
+is checked per frame. In `ai_016_009/cam_02`, frame 0 had 786,432 rendered
+pixels; 73.1% met the current `rtol=0.002, atol=0.001 m` range gate, and the
+maximum relative discrepancy was 2.085%. Frame 49 from the same camera had
+all 786,432 pixels within that gate, with a maximum relative discrepancy of
+0.207%. The implementation's thresholds remain unchanged; frames that fail
+the gate stay unsupported until authoritative evidence resolves which source
+quantity is inconsistent.
+
+A ray-map failure was inspected in `ai_026_009/cam_00/frame.0000`. Of
+785,412 rendered pixels, the current inferred projective map had median unit
+ray L2 error 0.598, 95th-percentile error 1.945 and maximum error 2.000,
+compared with the 0.002 limit. Interpreting the stored pose matrix with the
+opposite transpose did not improve the fit. Neither documented candidate path
+for the optional per-scene camera-parameter CSV exists in this local raw copy.
+This does not establish whether the frame's ray field is non-projective or its
+world positions or pose are inconsistent; the frame remains unsupported.

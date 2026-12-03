@@ -225,12 +225,10 @@ def main():
         rules, default_include = read_project(args.project) if args.project is not None else (None, False)
         if args.gui:
             from .curate import show_curation
-            from .curation_catalog import CurationCatalog, curation_index_path
+            from .curation_catalog import CurationCatalog
 
             catalogs = {
-                dataset: CurationCatalog(
-                    root, dataset, curation_index_path(args.project, dataset, root)
-                )
+                dataset: CurationCatalog(root, dataset)
                 for dataset, root in dataset_roots.items() if Path(root).is_dir()
             }
             if not catalogs:

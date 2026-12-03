@@ -2,11 +2,12 @@
 
 WMGStereo is a large synthetic stereo dataset with Flying, Indoor and Nature
 categories. The local raw release contains 163,396 left-camera RGB frames in
-1280 × 720 grids. The adapter currently publishes a deterministic 100 frames
-per category; this is a representative subset, not a conversion of the full
-release. The authors' repository and dataset card describe RGB, disparity,
-sky and matchability masks, with per-camera intrinsics, poses and image size
-in NPZ files. [Dataset repository](https://github.com/princeton-vl/InfinigenStereo),
+1280 × 720 grids. The unified `standardize` command processes all discovered
+frames. A deterministic 300-frame subset (100 per category) is the adapter's
+scientifically audited support cohort; other successfully converted frames
+remain unverified. The authors' repository and dataset card describe RGB,
+disparity, sky and matchability masks, with per-camera intrinsics, poses and
+image size in NPZ files. [Dataset repository](https://github.com/princeton-vl/InfinigenStereo),
 [Hugging Face release](https://huggingface.co/datasets/princeton-vl/WMGStereo),
 [paper](https://arxiv.org/html/2504.16930).
 
@@ -77,12 +78,15 @@ Browse the published hierarchy or open a sample by its source ID:
 micromamba run -n monodepth-data-aggregator python -m ds_utils.browse WMGStereo
 ```
 
-The current 300-frame subset is enough to exercise all categories and the
-visualization/curation path. Full-release conversion remains incremental work;
-storage and processing costs should be measured on each larger batch.
+This command is a bounded adapter audit. The unified `standardize` command
+processes the full configured source release incrementally, preserves the
+source hierarchy, and records supported cohort members separately from
+unverified conversions. Check available storage before processing the full
+release; the standardizer reserves 30 MB per source as a capacity estimate.
 
 The supported-sample cohort is the deterministic 300-frame subset produced
 from sorted source paths with seed 42, selecting 100 frames from each of
 Flying, Indoor and Nature. Samples outside that cohort remain unverified until
-the validation scope is extended. A complete source pass is still required
-before nominating the release for human completion validation.
+the validation scope is extended. A complete successful source pass and
+evidence for remaining limitations are required before nominating the release
+for human completion validation.

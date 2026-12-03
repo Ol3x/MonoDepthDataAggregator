@@ -82,10 +82,17 @@ def _catalog_connection(root: Path, *, recover: bool = True) -> sqlite3.Connecti
     )
     has_rows = connection.execute("SELECT 1 FROM samples LIMIT 1").fetchone() is not None
     if has_rows:
+        # A wipe first commits an explicit unavailable marker, then removes
+        # archives. If interrupted during deletion, do not let routine catalog
+        # recovery erase that marker and expose a partially wiped dataset.
+        availability = connection.execute(
+            "SELECT value FROM curation_state WHERE key='available'"
+        ).fetchone()
+        wipe_in_progress = availability is not None and availability[0] == "0"
         earliest = connection.execute(
             "SELECT relative_path FROM samples ORDER BY ordinal LIMIT 1"
         ).fetchone()[0]
-        if not (root / earliest).is_file():
+        if not (root / earliest).is_file() and not wipe_in_progress:
             connection.execute("DELETE FROM samples")
             connection.execute("DELETE FROM curation_samples")
             connection.execute("DELETE FROM curation_releases")

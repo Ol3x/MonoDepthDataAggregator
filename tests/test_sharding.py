@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from ds_utils.sharding import allocate_sample_shard, find_sample_path
+from ds_utils.sharding import allocate_sample_shard, find_sample_path, open_sample_catalog
 from ds_utils.storage import _mount_id, _open_directory, _read_mounts
 
 
@@ -30,6 +30,25 @@ class ShardingTests(unittest.TestCase):
             expected_mount_root=self.mount.root,
             minimum_free_bytes=1,
         )
+
+    def test_interrupted_wipe_marker_survives_catalog_recovery(self):
+        sample = self.std / "00" / "00" / "00" / "00" / ("a" * 64 + ".npz")
+        with open_sample_catalog(self.std) as catalog:
+            catalog.execute(
+                "INSERT INTO samples(sample_name,relative_path,ordinal) VALUES (?,?,0)",
+                (sample.name, sample.relative_to(self.std).as_posix()),
+            )
+            catalog.execute(
+                "INSERT INTO curation_state(key,value) VALUES ('available','0')"
+            )
+        sample.parent.mkdir(parents=True)
+        sample.write_bytes(b"sample")
+        sample.unlink()
+        with open_sample_catalog(self.std) as catalog:
+            available = catalog.execute(
+                "SELECT value FROM curation_state WHERE key='available'"
+            ).fetchone()[0]
+        self.assertEqual(available, "0")
 
     def test_leaf_cap_uses_numeric_fourth_level_directories(self):
         saturated = self.std / "00" / "00" / "00" / "00"

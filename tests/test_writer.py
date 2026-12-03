@@ -11,6 +11,8 @@ from unittest.mock import patch
 import numpy as np
 
 from ds_utils import writer
+from ds_utils.curation_catalog import CurationCatalog
+from ds_utils.sharding import begin_source_run, read_dataset_kpi
 from ds_utils.storage import (
     StoragePreflightError, _Mount, _mount_id, _open_directory, _read_mounts, preflight_output,
 )
@@ -111,6 +113,25 @@ class SampleWriterTests(unittest.TestCase):
         np.testing.assert_allclose(point_map[0, 1], [2, 0, 6], atol=1e-6)
         self.assertTrue(np.isnan(point_map[1, 0]).all())
         self.assertEqual(self.source.read_bytes(), b"synthetic source")
+
+    def test_publication_is_immediately_visible_to_an_open_curation_catalog(self):
+        catalog = CurationCatalog(self.output, "synthetic")
+        self.addCleanup(catalog.close)
+        begin_source_run(
+            self.output, "synthetic", 1, "fixture-fingerprint",
+            [(self.metadata["release"], self.metadata["source_id"])],
+        )
+        catalog.changed()
+
+        path = self.write(support_status="supported")
+
+        self.assertTrue(catalog.changed())
+        self.assertEqual(catalog.sample_count("v0", ("train",)), 1)
+        samples, more, _ = catalog.samples("v0", ("train",), limit=1)
+        self.assertFalse(more)
+        self.assertEqual([sample.path for sample in samples], [path])
+        kpi = read_dataset_kpi(self.output, "synthetic")
+        self.assertEqual((kpi["supported"], kpi["processed"], kpi["remaining"]), (1, 1, 0))
 
     def test_round_trip_without_intrinsics_preserves_non_pinhole_rays(self):
         metadata = self.metadata.copy()

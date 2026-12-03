@@ -2,6 +2,7 @@ import gc
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import time
 import unittest
 from unittest.mock import patch
@@ -30,14 +31,12 @@ class DesktopCurationTests(unittest.TestCase):
             catalog.mkdir()
             self._archive(catalog, "release A", ["room"], "view", write_arrays=True)
             self._archive(catalog, "release B", [], "view", write_arrays=False)
-            missing = self._archive(catalog, "release B", [], "missing", write_arrays=True)
-            missing.unlink()
             projects = base / "projects"
             projects.mkdir()
             project = projects / "keep.json"
             root = tk.Tk()
             self.addCleanup(root.destroy)
-            curation_catalog = CurationCatalog(catalog, "hypersim", projects / "catalog.sqlite3")
+            curation_catalog = CurationCatalog(catalog, "hypersim")
             window = _CurationWindow(
                 root, {"hypersim": curation_catalog}, project, {}, False, [catalog],
                 self._open_preview,
@@ -57,7 +56,7 @@ class DesktopCurationTests(unittest.TestCase):
             window._load_children(second)
             root.update()
             good, = tree.get_children(room)
-            gone, corrupt = tree.get_children(second)
+            corrupt, = tree.get_children(second)
 
             def choose(row):
                 tree.see(row)
@@ -76,13 +75,13 @@ class DesktopCurationTests(unittest.TestCase):
                     time.sleep(0.01)
                 root.update()
 
-            self.assertEqual(tree.set(dataset, "included"), "0/3")
+            self.assertEqual(tree.set(dataset, "included"), "0/2")
             window.default_toggle.invoke()
-            self.assertEqual(tree.set(dataset, "included"), "3/3", window.notice.cget("text"))
+            self.assertEqual(tree.set(dataset, "included"), "2/2", window.notice.cget("text"))
             choose(first)
             click_include(first)
             self.assertEqual(tree.set(first, "included"), "0/1")
-            self.assertEqual(tree.set(second, "included"), "2/2")
+            self.assertEqual(tree.set(second, "included"), "1/1")
             choose(good)
             self.assertEqual(len(window.figure.axes), 5)
             click_include(good)
@@ -90,10 +89,6 @@ class DesktopCurationTests(unittest.TestCase):
             click_include(good)
             self.assertEqual(tree.set(good, "included"), "No")
 
-            choose(gone)
-            wait_for(lambda: bool(window.preview_error.cget("text")))
-            self.assertIn("No such file", window.preview_error.cget("text"))
-            self.assertEqual(len(window.figure.axes), 5)
             choose(corrupt)
             wait_for(lambda: bool(window.preview_error.cget("text")))
             self.assertIn("missing", window.preview_error.cget("text"))
@@ -121,7 +116,7 @@ class DesktopCurationTests(unittest.TestCase):
                 self._archive(base, "A" if i < 4 else "B", [], str(i), write_arrays=True)
             root = tk.Tk()
             self.addCleanup(root.destroy)
-            catalog = CurationCatalog(base, "hypersim", base / "projects" / "catalog.sqlite3")
+            catalog = CurationCatalog(base, "hypersim")
             window = _CurationWindow(
                 root, {"hypersim": catalog}, base / "project.json", {}, False, [],
                 self._open_preview,
@@ -151,6 +146,65 @@ class DesktopCurationTests(unittest.TestCase):
             root.update()
             self.assertFalse(window.page_controls.winfo_ismapped())
             self.assertEqual(list(window.gallery_axes), [sample])
+
+    def test_running_gui_sees_publication_and_wipe_without_backfill(self):
+        import tkinter as tk
+
+        from ds_utils.curate import _CurationWindow
+
+        with TemporaryDirectory() as directory:
+            base = Path(directory)
+            catalog_root = base / "std"
+            catalog_root.mkdir()
+            self._archive(catalog_root, "release A", ["room"], "camera1", write_arrays=True)
+            project = base / "project.json"
+            root = tk.Tk()
+            self.addCleanup(root.destroy)
+            catalog = CurationCatalog(catalog_root, "hypersim")
+            window = _CurationWindow(
+                root, {"hypersim": catalog}, project, {}, False, [catalog_root],
+                self._open_preview,
+            )
+            self.addCleanup(window.close)
+            root.update()
+            dataset, = window.tree.get_children()
+            release, = window.tree.get_children(dataset)
+            window.tree.item(release, open=True)
+            window._load_children(release)
+            root.update()
+            room, = window.tree.get_children(release)
+            window.tree.item(room, open=True)
+            window._load_children(room)
+            root.update()
+
+            def wait_for(predicate):
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline and not predicate():
+                    root.update()
+                    time.sleep(0.01)
+                root.update()
+
+            self._archive(catalog_root, "release A", ["room"], "camera2", write_arrays=True)
+            wait_for(lambda: tree_has_source(window, "camera2"))
+            self.assertTrue(tree_has_source(window, "camera2"))
+            self.assertEqual(catalog.sample_count("release A", ("room",), descendants=False), 2)
+
+            from wipe import wipe_dataset
+
+            viz = base / "viz"
+            viz.mkdir()
+            raw = base / "raw"
+            raw.mkdir()
+            mount = SimpleNamespace(target=Path("/mnt"), source="test-volume", root=Path("/"))
+            with patch("wipe._mount_identity", return_value=mount), patch("wipe.preflight_output"):
+                wipe_dataset(
+                    {"std": catalog_root, "std_viz": viz},
+                    {"hypersim": {"raw": raw}},
+                )
+            wait_for(lambda: not window.tree.get_children(dataset))
+            self.assertFalse(catalog.available())
+            self.assertEqual(catalog.total_count(), 0)
+            self.assertFalse(any(catalog_root.glob("**/*.npz")))
 
     def _archive(self, catalog, release, hierarchy, source_id, *, write_arrays):
         details = {
@@ -186,6 +240,10 @@ class DesktopCurationTests(unittest.TestCase):
             sample.release, sample.hierarchy, sample.source_id, sample.path
         )
         return browse.read_published_preview(published, dataset)
+
+
+def tree_has_source(window, source_id):
+    return any(sample.source_id == source_id for sample in window.samples.values())
 
 
 class CurationArgumentsTests(unittest.TestCase):

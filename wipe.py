@@ -76,6 +76,9 @@ def wipe_dataset(paths, dataset_paths, *, implementation=None):
         try:
             if catalog.exists() and not stat.S_ISREG(catalog.lstat().st_mode):
                 raise StoragePreflightError(f"Sample catalog must be a regular file: {catalog}")
+            if catalog.is_file():
+                from ds_utils.curation_catalog import hide_samples_for_wipe
+                hide_samples_for_wipe(std)
             for entry in std.iterdir():
                 if entry.name not in retained:
                     _remove_entry(entry)
@@ -96,6 +99,9 @@ def wipe_dataset(paths, dataset_paths, *, implementation=None):
                             "UPDATE dataset_state SET implementation=?", (implementation,)
                         )
                     connection.execute("DELETE FROM curation_state")
+                    connection.execute(
+                        "INSERT INTO curation_state(key,value) VALUES ('available','0')"
+                    )
         finally:
             fcntl.flock(lock_fd, fcntl.LOCK_UN)
             os.close(lock_fd)

@@ -1,17 +1,20 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Event
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from ds_utils.curation_catalog import (
     CurationCatalog,
-    backfill_catalog,
     register_published_sample,
 )
 from ds_utils.selection import Scope
-from ds_utils.sharding import open_sample_catalog
+from ds_utils.sharding import (
+    open_sample_catalog,
+    read_dataset_kpi,
+)
 from ds_utils.writer import _archive_metadata
 
 
@@ -21,7 +24,7 @@ class CurationCatalogTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name) / "std"
         self.root.mkdir()
-        self.index = Path(temporary.name) / "project" / "catalog.sqlite3"
+        self.sources = []
 
     def _metadata(self, release, hierarchy, source_id):
         return {
@@ -34,10 +37,11 @@ class CurationCatalogTests(unittest.TestCase):
             "preprocessing": {},
         }
 
-    def _archive(self, ordinal, release, hierarchy, source_id):
+    def _archive(self, release, hierarchy, source_id, *, support_status="unverified"):
         metadata = self._metadata(release, hierarchy, source_id)
         sample_name, encoded = _archive_metadata(metadata)
-        relative = Path("00/00/00/00") / sample_name
+        ordinal = len(self.sources)
+        relative = Path(f"{ordinal // 64:02d}/00/00/00") / sample_name
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("wb") as stream:
@@ -47,22 +51,30 @@ class CurationCatalogTests(unittest.TestCase):
                 "INSERT INTO samples(sample_name,relative_path,ordinal) VALUES (?,?,?)",
                 (sample_name, relative.as_posix(), ordinal),
             )
+        self.sources.append((release, source_id))
+        register_published_sample(
+            self.root, sample_name, relative.as_posix(), metadata,
+            support_status=support_status,
+        )
         return sample_name
 
-    def test_background_backfill_builds_pages_and_sparse_selection_counts(self):
-        for sample in (
-            self._archive(0, "A", ("room1", "cam1"), "room1/cam1"),
-            self._archive(1, "A", ("room1", "cam2"), "room1/cam2"),
-            self._archive(2, "A", ("room2", "cam1"), "room2/cam1"),
-            self._archive(3, "B", (), "root"),
-        ):
-            self.assertTrue(sample.endswith(".npz"))
-        progress = []
-        backfill_catalog(self.root, "fixture", self.index, progress.append, Event(), batch_size=2)
+    def _set_source_total(self):
+        with open_sample_catalog(self.root, recover=False) as connection:
+            connection.execute(
+                "INSERT INTO dataset_state(dataset,source_total,generation,complete,implementation) "
+                "VALUES ('fixture',?,1,1,'fixture-fingerprint') "
+                "ON CONFLICT(dataset) DO UPDATE SET source_total=excluded.source_total",
+                (len(self.sources),),
+            )
 
-        self.assertTrue(progress[-1].complete)
-        self.assertEqual((progress[-1].indexed, progress[-1].errors), (4, 0))
-        catalog = CurationCatalog(self.root, "fixture", self.index)
+    def test_paged_hierarchy_and_sparse_selection_use_authoritative_catalog(self):
+        self._archive("A", ("room1", "cam1"), "room1/cam1", support_status="supported")
+        self._archive("A", ("room1", "cam2"), "room1/cam2")
+        self._archive("A", ("room2", "cam1"), "room2/cam1")
+        self._archive("B", (), "root")
+        self._set_source_total()
+
+        catalog = CurationCatalog(self.root, "fixture")
         releases, more = catalog.releases(limit=1)
         self.assertEqual(releases, [("A", 3, 0)])
         self.assertTrue(more)
@@ -85,46 +97,54 @@ class CurationCatalogTests(unittest.TestCase):
         self.assertEqual(catalog.included_count(rules, False, "A"), 2)
         self.assertEqual(catalog.included_count(rules, False), 2)
         self.assertEqual(catalog.total_count(), 4)
-        with open_sample_catalog(self.root, recover=False, readonly=True) as source:
-            self.assertIsNone(source.execute(
-                "SELECT value FROM curation_state WHERE key='complete'"
-            ).fetchone())
+        self.assertEqual(read_dataset_kpi(self.root, "fixture")["supported"], 1)
+        catalog.close()
 
-    def test_publication_index_is_incremental_and_idempotent(self):
-        metadata = self._metadata("A", ("scene", "camera"), "scene/camera")
-        sample_name, _ = _archive_metadata(metadata)
-        relative = f"00/00/00/00/{sample_name}"
-        path = self.root / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _, encoded = _archive_metadata(metadata)
-        with path.open("wb") as stream:
-            np.savez(stream, metadata=np.asarray(encoded.decode("ascii")))
-        with open_sample_catalog(self.root, recover=False) as connection:
-            connection.execute(
-                "INSERT INTO samples(sample_name,relative_path,ordinal) VALUES (?,?,?)",
-                (sample_name, relative, 0),
-            )
-
-        register_published_sample(self.root, sample_name, relative, metadata)
-        register_published_sample(self.root, sample_name, relative, metadata)
-        with open_sample_catalog(self.root, recover=False) as connection:
-            connection.execute(
-                "INSERT INTO curation_state(key,value) VALUES ('complete','1')"
-            )
-        self.assertFalse(CurationCatalog(self.root, "fixture", self.index).source_ready)
-        backfill_catalog(self.root, "fixture", self.index, lambda _progress: None, Event())
-        catalog = CurationCatalog(self.root, "fixture", self.index)
-        self.assertTrue(catalog.source_ready)
+    def test_live_reader_sees_published_sample_and_kpi_in_same_catalog(self):
+        self._archive("A", ("scene", "camera1"), "scene/camera1", support_status="supported")
+        self._set_source_total()
+        catalog = CurationCatalog(self.root, "fixture")
+        catalog.changed()  # consume the initial connection event
         self.assertEqual(catalog.sample_count("A"), 1)
-        samples, more, _ = catalog.samples("A", ("scene",), limit=1)
+
+        self._archive("A", ("scene", "camera2"), "scene/camera2", support_status="supported")
+        self._set_source_total()
+        self.assertTrue(catalog.changed())
+        self.assertEqual(catalog.sample_count("A"), 2)
+        samples, more, _ = catalog.samples("A", ("scene",), limit=10)
         self.assertFalse(more)
-        self.assertEqual(samples[0].source_id, "scene/camera")
-        samples[0].path.unlink()
-        self.assertEqual(catalog.samples("A", ("scene",))[0], [])
-        with open_sample_catalog(self.root, recover=False, readonly=True) as connection:
-            self.assertEqual(connection.execute(
-                "SELECT value FROM curation_state WHERE key='indexed_count'"
-            ).fetchone()[0], "1")
+        self.assertEqual([sample.source_id for sample in samples], ["scene/camera1", "scene/camera2"])
+        kpi = read_dataset_kpi(self.root, "fixture")
+        self.assertEqual((kpi["supported"], kpi["processed"], kpi["remaining"]), (2, 2, 0))
+        catalog.close()
+
+    def test_wipe_hides_samples_and_clears_supported_count_immediately(self):
+        self._archive("A", ("scene",), "scene/camera", support_status="supported")
+        self._set_source_total()
+        catalog = CurationCatalog(self.root, "fixture")
+        catalog.changed()
+        self.assertEqual(catalog.total_count(), 1)
+
+        from wipe import wipe_dataset
+
+        base = self.root.parent
+        viz = base / "viz"
+        viz.mkdir()
+        raw = base / "raw"
+        raw.mkdir()
+        mount = SimpleNamespace(target=Path("/mnt"), source="test-volume", root=Path("/"))
+        with patch("wipe._mount_identity", return_value=mount), patch("wipe.preflight_output"):
+            wipe_dataset(
+                {"std": self.root, "std_viz": viz},
+                {"fixture": {"raw": raw}},
+            )
+        self.assertTrue(catalog.changed())
+        self.assertFalse(catalog.available())
+        self.assertEqual(catalog.total_count(), 0)
+        self.assertFalse(any(self.root.glob("**/*.npz")))
+        kpi = read_dataset_kpi(self.root, "fixture")
+        self.assertEqual((kpi["supported"], kpi["processed"], kpi["remaining"]), (0, 0, 1))
+        catalog.close()
 
 
 if __name__ == "__main__":

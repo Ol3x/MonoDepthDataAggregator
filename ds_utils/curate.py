@@ -4,8 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import OrderedDict
 from inspect import signature
 from queue import Empty, Queue
-from threading import Event, Lock, Thread
-import time
+from threading import Event, Lock
+import sqlite3
 import tkinter as tk
 from tkinter import font, ttk
 
@@ -19,7 +19,7 @@ from .selection import (
     update_default_include, update_rule,
 )
 from .storage import StoragePreflightError
-from .curation_catalog import _hierarchy_key, backfill_catalog
+from .curation_catalog import _hierarchy_key
 
 
 def _scope_selected(rules, scope, default_include):
@@ -98,14 +98,9 @@ class _CurationWindow:
         self.gallery_cache_lock = Lock()
         self.gallery_axes = {}
         self.gallery_pending = set()
-        self.catalog_events = Queue()
-        self.catalog_stop = Event()
-        self.catalog_threads = {}
-        self.catalog_index_stops = {}
-        self.catalog_index_complete = set()
-        self.catalog_sync_at = 0.0
-        self.active_catalog_dataset = None
-        self.catalog_refresh_at = 0.0
+        self.catalog_availability = {
+            dataset: catalog.available() for dataset, catalog in self.catalogs.items()
+        }
         self.pending_after_ids = set()
         self.closed = False
 
@@ -239,8 +234,6 @@ class _CurationWindow:
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
 
         dataset_rows = [self._populate(dataset, catalog) for dataset, catalog in sorted(datasets.items())]
-        if any(not catalog.source_ready for catalog in datasets.values()):
-            self.notice.configure(text="Dataset indexes load as you browse each dataset.")
         self._refresh_counts()
         self.tree.bind("<<TreeviewSelect>>", self._render_selection)
         self.tree.bind("<<TreeviewOpen>>", self._expand_row, add="+")
@@ -286,9 +279,8 @@ class _CurationWindow:
         if self.closed:
             return
         self.closed = True
-        self.catalog_stop.set()
-        for stop_event in self.catalog_index_stops.values():
-            stop_event.set()
+        for catalog in self.catalogs.values():
+            catalog.close()
         self.gallery_cancel.set()
         for after_id in tuple(self.pending_after_ids):
             try:
@@ -394,27 +386,6 @@ class _CurationWindow:
         if row not in self.loaded_rows and self.row_kind.get(row) in ("dataset", "scope"):
             self._load_children(row)
 
-    def _ensure_catalog_indexing(self, dataset):
-        """Index only the dataset currently being explored."""
-        if self.catalog_stop.is_set():
-            return
-        catalog = self.catalogs[dataset]
-        catalog.status()
-        if catalog.source_ready:
-            return
-        thread = self.catalog_threads.get(dataset)
-        if thread is not None and thread.is_alive():
-            return
-        stop_event = Event()
-        self.catalog_index_stops[dataset] = stop_event
-        thread = Thread(
-            target=backfill_catalog,
-            args=(catalog.root, dataset, catalog.index_path, self.catalog_events.put, stop_event),
-            name=f"curation-index-{dataset}", daemon=True,
-        )
-        self.catalog_threads[dataset] = thread
-        thread.start()
-
     def _load_children(self, row, *, after=None, merge=False):
         initial = after is None and not merge
         self.loaded_rows.add(row)
@@ -518,71 +489,74 @@ class _CurationWindow:
             self.loaded_rows.discard(parent)
             self._load_children(parent, after=cursor)
 
-    def _poll_catalog_events(self):
-        now = time.monotonic()
-        if now - self.catalog_sync_at >= 2.0:
-            for dataset, catalog in self.catalogs.items():
-                if catalog.source_ready:
-                    catalog.status()
-                    if not catalog.source_ready:
-                        self._ensure_catalog_indexing(dataset)
-            for row, sample in tuple(self.samples.items()):
-                if sample.path.is_file() and not sample.path.is_symlink():
-                    continue
-                parent = self.tree.parent(row) if self.tree.exists(row) else ""
-                if self.tree.exists(row):
-                    self.tree.delete(row)
-                self.samples.pop(row, None)
-                self.scopes.pop(row, None)
-                self.row_kind.pop(row, None)
-                self.sample_rows.pop(sample, None)
-                if parent:
-                    self.loaded_rows.discard(parent)
-                    if self.tree.exists(parent) and self.tree.item(parent, "open"):
-                        self._load_children(parent, merge=True)
-            self.catalog_sync_at = now
-        refresh_datasets = set()
-        latest = {}
-        while True:
-            try:
-                progress = self.catalog_events.get_nowait()
-            except Empty:
-                break
-            latest[progress.dataset] = progress
-        for progress in latest.values():
-            if progress.error:
-                self.notice.configure(text=f"{progress.dataset}: catalog indexing error: {progress.error}")
-            elif progress.complete:
-                self.catalog_index_complete.add(progress.dataset)
-                self.notice.configure(
-                    text=f"{progress.dataset}: indexed {progress.indexed:,} samples"
-                    + (f" · {progress.errors:,} unreadable" if progress.errors else "")
-                )
-                refresh_datasets.add(progress.dataset)
-            else:
-                self.notice.configure(
-                    text=f"Indexing {progress.dataset}: {progress.indexed:,} indexed / {progress.total:,}"
-                )
-                if time.monotonic() - self.catalog_refresh_at >= 1.0:
-                    refresh_datasets.add(progress.dataset)
-        if refresh_datasets:
-            row = self._current_row()
-            visible_path = []
+    def _delete_subtree(self, row):
+        for child in self.tree.get_children(row):
+            self._delete_subtree(child)
+        sample = self.samples.pop(row, None)
+        if sample is not None:
+            self.sample_rows.pop(sample, None)
+        self.scopes.pop(row, None)
+        self.row_kind.pop(row, None)
+        self.row_cursor.pop(row, None)
+        self.loaded_rows.discard(row)
+        if self.tree.exists(row):
+            self.tree.delete(row)
+
+    def _dataset_row(self, dataset):
+        return next((row for row, scope in self.scopes.items()
+                     if scope.dataset == dataset and self.row_kind.get(row) == "dataset"
+                     and self.tree.exists(row)), None)
+
+    def _reset_dataset_tree(self, dataset):
+        row = self._dataset_row(dataset)
+        if row is None:
+            return []
+        for child in self.tree.get_children(row):
+            self._delete_subtree(child)
+        self.loaded_rows.discard(row)
+        self._load_children(row)
+        affected = [current for current, scope in self.scopes.items()
+                    if scope.dataset == dataset and self.tree.exists(current)]
+        self._refresh_counts(affected)
+        return affected
+
+    def _refresh_dataset_tree(self, dataset):
+        rows = [row for row, scope in self.scopes.items()
+                if scope.dataset == dataset and self.row_kind.get(row) in ("dataset", "scope")
+                and self.tree.exists(row) and self.tree.item(row, "open")]
+
+        def depth(row):
+            result = 0
             while row:
-                scope = self.scopes.get(row)
-                if (
-                    scope is not None and scope.dataset in refresh_datasets
-                    and self.row_kind.get(row) in ("dataset", "scope")
-                    and self.tree.item(row, "open")
-                ):
-                    visible_path.append(row)
+                result += 1
                 row = self.tree.parent(row)
-            visible_path.reverse()
-            for row in visible_path:
-                self._load_children(row, merge=True)
-            self._refresh_counts(visible_path)
-            self.catalog_refresh_at = time.monotonic()
-        if not self.catalog_stop.is_set():
+            return result
+
+        rows.sort(key=depth)
+        for row in rows:
+            self._load_children(row, merge=True)
+        affected = [current for current, scope in self.scopes.items()
+                    if scope.dataset == dataset and self.tree.exists(current)]
+        self._refresh_counts(affected)
+        return affected
+
+    def _poll_catalog_events(self):
+        for dataset, catalog in self.catalogs.items():
+            try:
+                changed = catalog.changed()
+                available = catalog.available()
+            except (OSError, sqlite3.Error, ValueError) as exc:
+                self.notice.configure(text=f"{dataset}: sample catalog unavailable: {exc}")
+                continue
+            if not changed:
+                continue
+            previous = self.catalog_availability.get(dataset, False)
+            self.catalog_availability[dataset] = available
+            if previous != available:
+                self._reset_dataset_tree(dataset)
+            elif available:
+                self._refresh_dataset_tree(dataset)
+        if not self.closed:
             self._schedule(100, self._poll_catalog_events)
 
     def _refresh_counts(self, rows=None):
@@ -628,8 +602,6 @@ class _CurationWindow:
             return
         self.preview_row = row
         selected_scope = self.scopes.get(row)
-        if selected_scope is not None:
-            self._ensure_catalog_indexing(selected_scope.dataset)
         self.notice.configure(text="")
         self.preview_error.pack_forget()
         if row in self.row_kind and self.row_kind[row].startswith("more:"):

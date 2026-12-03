@@ -22,20 +22,14 @@ The supported sample count must be automatically updated whenever samples are su
 
 Retrieving the current KPI value must be an inexpensive operation provided by the software. When asked for a KPI update, report the values directly without developing ad hoc tests, performing additional validation, scanning standardized archives or manually reconstructing counts.
 
-A sample counts as supported when, to the best of our evidence-based knowledge:
-
+A sample counts as supported when:
 - The sample has been standardized and is currently stored in a representation that satisfies the canonical sample contract and corresponds to the output of the current implementation.
-- Its geometry, depth, rays, RGB and validity masks are correct and mutually consistent.
 - Its source identity and provenance are preserved.
-- The standardized sample is automatically discoverable, accessible, visualizable, curatable and aggregatable through the unified `curate` application, without manual intervention or subsequent repair.
+- The sample is discoverable, accessible, visualizable, curatable and aggregatable through the unified `curate` application, without manual intervention or subsequent repair.
 
-Establish scientific correctness and end-to-end functionality through representative real-data validation when developing dataset adapters, modifying processing logic or investigating defects.
+Once an implementation has been validated, routine standardization must automatically produce and register supported samples, without repeating expensive scientific investigations or validation experiments.
 
-Generalize established validation to equivalent samples wherever justified. Do not restrict support to individually audited samples.
-
-Once an implementation has been validated, routine standardization must automatically produce and register supported samples within the established validation scope, without repeating expensive scientific investigations or validation experiments.
-
-Distinguish supported, unsupported and unverified samples.
+Do not distinguish between standardized and supported samples. Standardized samples should always be supported by construction.
 
 Prioritize scalable and efficient expansion of demonstrated sample support.
 
@@ -61,7 +55,7 @@ The agent must never create, modify or fabricate human validation decisions. Sub
 
 Report the official quality-weighted KPI value, the number of human-validated datasets and the number of datasets awaiting human validation.
 
-Report partial processing separately, including the number of processed, supported, remaining, failed and unsupported samples. Identify and resolve discrepancies between processed and supported sample counts. Do not silently exclude samples to claim completion.
+Separately, repot the number of standardized-supported, failed, and unprocessed samples. Do not silently exclude samples to claim completion.
 
 Continue useful development and processing without waiting for human validation.
 
@@ -179,7 +173,7 @@ Standardization must support incremental processing, interruption recovery, dete
 
 Maintain a single authoritative sample state shared by standardization, wiping, visualization, curation, aggregation and KPI computation.
 
-Update sample availability, catalogs, indexes and KPI counts automatically as part of normal software execution. These updates must be reliable, incremental and inexpensive, without requiring retrospective validation or reconciliation by the agent.
+When a sample is successfully standardized, its authoritative state, catalog entries, indexes, availability and KPI counts must be updated as part of the same publication step. The sample must become accessible through `curate` immediately, including when `curate` is already running. A separate retrospective scan, indexing pass, catalog rebuild, application restart or delayed discovery step is not acceptable. The corresponding removal updates must occur immediately when a sample is wiped or becomes obsolete.
 
 Standardized data is disposable and reproducible from raw data.
 
@@ -199,11 +193,11 @@ Keep local configuration, credentials, private paths and generated datasets outs
 
 ## Visualization, curation and aggregation
 
-Consistency between standardized data and the `curate` application must be enforced by construction.
+Consistency between standardized data and the `curate` application must be enforced by construction. The `curate` application must directly reflect the authoritative sample state, including while it is running.
 
-New valid samples must automatically become accessible, and deleted or obsolete samples must automatically become unavailable, including while the application is running.
+A successfully standardized sample must become accessible through `curate` as soon as its processing completes and it is published. This must hold while `curate` is already running. `curate` must not require a later discovery or indexing pass to make already-processed samples available. Deleted or obsolete samples must likewise become unavailable immediately.
 
-Enforce this invariant through shared architectural mechanisms and automated regression checks. Eliminate underlying causes of inconsistencies rather than relying on repeated manual repairs, index rebuilding, application restarts or agent intervention.
+Enforce this invariant through shared architectural mechanisms and automated regression checks. Eliminate underlying causes of inconsistencies rather than relying on delayed indexing, retrospective scanning, manual repairs, index rebuilding, application restarts or agent intervention.
 
 Preserve the original logical dataset hierarchy independently of standardized data physical storage organization, and allow exploration and selection at meaningful hierarchy levels.
 
