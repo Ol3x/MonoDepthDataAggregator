@@ -60,7 +60,7 @@ def _catalog_connection(root: Path, *, recover: bool = True) -> sqlite3.Connecti
         "CREATE TABLE IF NOT EXISTS curation_state (key TEXT PRIMARY KEY,value TEXT NOT NULL);"
         "CREATE TABLE IF NOT EXISTS source_state ("
         "sample_name TEXT PRIMARY KEY,dataset TEXT NOT NULL DEFAULT '',release TEXT NOT NULL,source_id TEXT NOT NULL,"
-        "status TEXT NOT NULL CHECK(status IN ('remaining','supported','unverified','unsupported','failed')),"
+        "status TEXT NOT NULL CHECK(status IN ('unprocessed','standardized-supported','failed')),"
         "message TEXT NOT NULL DEFAULT '',generation INTEGER NOT NULL);"
         "CREATE INDEX IF NOT EXISTS source_state_status ON source_state(status);"
         "CREATE TABLE IF NOT EXISTS dataset_state ("
@@ -75,11 +75,33 @@ def _catalog_connection(root: Path, *, recover: bool = True) -> sqlite3.Connecti
     if "pending_source_digest" not in dataset_columns:
         connection.execute("ALTER TABLE dataset_state ADD COLUMN pending_source_digest TEXT NOT NULL DEFAULT ''")
     source_columns = {row[1] for row in connection.execute("PRAGMA table_info(source_state)")}
+    source_sql = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='source_state'"
+    ).fetchone()[0]
     if "dataset" not in source_columns:
         connection.execute("ALTER TABLE source_state ADD COLUMN dataset TEXT NOT NULL DEFAULT ''")
-    connection.execute(
-        "CREATE INDEX IF NOT EXISTS source_state_dataset_status ON source_state(dataset,status)"
-    )
+        source_columns.add("dataset")
+    if "standardized-supported" not in source_sql:
+        # SQLite cannot alter a CHECK constraint. Rebuild the table in-place
+        # while translating the old vocabulary to the authoritative states.
+        connection.execute("DROP INDEX IF EXISTS source_state_status")
+        connection.execute("DROP INDEX IF EXISTS source_state_dataset_status")
+        connection.execute("ALTER TABLE source_state RENAME TO source_state_legacy")
+        connection.execute(
+            "CREATE TABLE source_state (sample_name TEXT PRIMARY KEY,dataset TEXT NOT NULL DEFAULT '',"
+            "release TEXT NOT NULL,source_id TEXT NOT NULL,status TEXT NOT NULL "
+            "CHECK(status IN ('unprocessed','standardized-supported','failed')),"
+            "message TEXT NOT NULL DEFAULT '',generation INTEGER NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO source_state SELECT sample_name,dataset,release,source_id,"
+            "CASE WHEN status IN ('supported','unverified','standardized-supported') THEN 'standardized-supported' "
+            "WHEN status IN ('failed','unsupported') THEN 'failed' ELSE 'unprocessed' END,message,generation "
+            "FROM source_state_legacy"
+        )
+        connection.execute("DROP TABLE source_state_legacy")
+    connection.execute("CREATE INDEX IF NOT EXISTS source_state_status ON source_state(status)")
+    connection.execute("CREATE INDEX IF NOT EXISTS source_state_dataset_status ON source_state(dataset,status)")
     has_rows = connection.execute("SELECT 1 FROM samples LIMIT 1").fetchone() is not None
     if has_rows:
         # A wipe first commits an explicit unavailable marker, then removes
@@ -89,17 +111,22 @@ def _catalog_connection(root: Path, *, recover: bool = True) -> sqlite3.Connecti
             "SELECT value FROM curation_state WHERE key='available'"
         ).fetchone()
         wipe_in_progress = availability is not None and availability[0] == "0"
+        publication_in_progress = connection.execute(
+            "SELECT 1 FROM samples s LEFT JOIN curation_samples c "
+            "ON c.sample_name=s.sample_name WHERE c.sample_name IS NULL LIMIT 1"
+        ).fetchone() is not None
         earliest = connection.execute(
             "SELECT relative_path FROM samples ORDER BY ordinal LIMIT 1"
         ).fetchone()[0]
-        if not (root / earliest).is_file() and not wipe_in_progress:
+        if (not (root / earliest).is_file() and not wipe_in_progress
+                and not publication_in_progress):
             connection.execute("DELETE FROM samples")
             connection.execute("DELETE FROM curation_samples")
             connection.execute("DELETE FROM curation_releases")
             connection.execute("DELETE FROM curation_nodes")
             connection.execute("DELETE FROM curation_errors")
             connection.execute("DELETE FROM curation_state")
-            connection.execute("UPDATE source_state SET status='remaining',message=''")
+            connection.execute("UPDATE source_state SET status='unprocessed',message=''")
             has_rows = False
     if not has_rows and recover:
         recovered = []
@@ -183,7 +210,7 @@ def begin_source_run(
         )
         catalog.executemany(
             "INSERT INTO source_state(sample_name,dataset,release,source_id,status,message,generation) "
-            "VALUES (?,?,?,?,'remaining','',?) ON CONFLICT(sample_name) DO UPDATE SET "
+            "VALUES (?,?,?,?,'unprocessed','',?) ON CONFLICT(sample_name) DO UPDATE SET "
             "dataset=excluded.dataset,release=excluded.release,source_id=excluded.source_id,"
             "generation=excluded.generation",
             ((sample_name_for_identity(dataset, release, source_id), dataset, release, source_id, generation)
@@ -197,7 +224,10 @@ def record_source_state(
     *, message: str = "", generation: int | None = None,
 ) -> None:
     """Record one source identity in the shared incremental sample state."""
-    if status not in {"remaining", "supported", "unverified", "unsupported", "failed"}:
+    aliases = {"remaining": "unprocessed", "supported": "standardized-supported",
+               "unverified": "standardized-supported", "unsupported": "failed"}
+    status = aliases.get(status, status)
+    if status not in {"unprocessed", "standardized-supported", "failed"}:
         raise ValueError(f"invalid source state {status!r}")
     with open_sample_catalog(root) as catalog:
         if generation is None:
@@ -259,10 +289,13 @@ def read_dataset_kpi(root: str | Path, dataset: str) -> dict[str, int | bool | s
     except (OSError, sqlite3.Error):
         return None
     result = {status: counts.get(status, 0) for status in
-              ("remaining", "supported", "unverified", "unsupported", "failed")}
-    result["processed"] = result["supported"] + result["unverified"]
+              ("unprocessed", "standardized-supported", "failed")}
+    # Compatibility keys are derived aliases, never separate stored states.
+    result.update(remaining=result["unprocessed"], supported=result["standardized-supported"],
+                  processed=result["standardized-supported"], unverified=0, unsupported=0)
     known = sum(counts.values())
-    result["remaining"] += max(0, info[0] - known)
+    result["unprocessed"] += max(0, info[0] - known)
+    result["remaining"] = result["unprocessed"]
     result["complete"] = bool(info[1])
     result["implementation"] = info[2]
     result["source_total"] = info[0]
@@ -350,7 +383,7 @@ def allocate_sample_shard(
     minimum_free_bytes: int,
     max_files: int = 64,
 ) -> Iterator[tuple[Path, int]]:
-    """Yield the verified leaf and hold its parent allocation lock while writing.
+    """Yield a verified leaf with a short allocation lock and lifecycle lease.
 
     Directories are allocated sequentially: 00 through 63 at each level, with
     max_files samples in each fourth-level directory. A small SQLite catalog
@@ -376,9 +409,21 @@ def allocate_sample_shard(
         if not output.is_dir():
             raise StoragePreflightError(f"Standardized dataset root {output} must already exist")
         mount_id = _mount_id(root_fd)
-        lock_fd = os.open(".sample-catalog.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=root_fd)
-        stack.enter_context(_fd(lock_fd))
-        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        lifecycle_fd = os.open(
+            ".sample-catalog.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW,
+            0o600, dir_fd=root_fd,
+        )
+        stack.enter_context(_fd(lifecycle_fd))
+        # Wipe takes this lock exclusively. Concurrent publishers share it for
+        # the full write and catalog publication, so deletion cannot race a
+        # sample while independent writes remain concurrent.
+        fcntl.flock(lifecycle_fd, fcntl.LOCK_SH)
+        allocation_fd = os.open(
+            ".sample-allocation.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW,
+            0o600, dir_fd=root_fd,
+        )
+        stack.enter_context(_fd(allocation_fd))
+        fcntl.flock(allocation_fd, fcntl.LOCK_EX)
         try:
             with open_sample_catalog(output) as catalog:
                 row = catalog.execute(
@@ -424,10 +469,14 @@ def allocate_sample_shard(
             ) as (verified_leaf, verified_fd):
                 if not os.path.samestat(os.fstat(leaf_fd), os.fstat(verified_fd)):
                     raise StoragePreflightError(f"Sample leaf {leaf} changed during allocation")
-                # The root catalog lock remains held until publication finishes.
+                # The identity row and ordinal are committed at this point.
+                # Release only the allocation lock so independent samples can
+                # compress and fsync concurrently. The shared lifecycle lease
+                # still excludes wipe until publication and catalog updates end.
+                fcntl.flock(allocation_fd, fcntl.LOCK_UN)
                 yield verified_leaf, verified_fd
         finally:
-            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            fcntl.flock(allocation_fd, fcntl.LOCK_UN)
 
 
 @contextmanager

@@ -9,7 +9,6 @@ import numpy as np
 from PIL import Image
 
 from .geometry import PinholeIntrinsics
-from .sample import validate_sample_arrays
 from .writer import write_sample
 
 
@@ -51,7 +50,6 @@ def load_frame(raw, name):
     distances = np.full(codes.shape, np.nan, dtype=np.float32)
     distances[valid] = codes[valid] * (50.0 / 65535) * lengths[valid]
     arrays = dict(rgb=rgb, range_m=distances, rays=rays, geometry_valid=valid)
-    validate_sample_arrays(**arrays)
     relative = (CORE / "rgb" / f"{name}.png").as_posix()
     metadata = dict(dataset="iBims-1", release="iBims-1 core raw (m1455541)",
                     hierarchy=list((CORE / "rgb").parts), source_id=relative, source_path=relative,

@@ -16,21 +16,26 @@ Each sample has one aligned pixel grid:
 | `geometry_valid` | `(H, W)` | `bool` | A finite, positive range is available |
 | `source_observed` | `(H, W)`, optional | `bool` | The source provides an observation at this pixel |
 | `depth_filled` | `(H, W)`, optional | `bool` | The value was interpolated or filled |
+| `disparity_px` | `(H, W)`, optional | `float32` | A source-provided pixel disparity target; not metric depth |
 
 The camera convention is +X right, +Y down and +Z forward. Reconstruct
 camera-space points as `range_m[..., None] * rays`. General components must
 not assume pinhole projection, regular angular sampling or positive Z rays.
+Samples with a non-metric target and no released camera calibration retain
+`geometry_valid=false`; their `rays` are display placeholders only and cannot
+be used to reconstruct points. The curation gallery visualizes aligned
+`disparity_px` in its source units.
 See the v1 contract's geometry and validation sections for the unchanged
 coordinate and array invariants.
 
 ## Metadata and NPZ container
 
-The uncompressed `.npz` file contains one Unicode string scalar named
-`metadata`, whose value is compact JSON, and one NPY array for each supplied
-spatial field. JSON metadata carries `schema_version: 2` and the required
-identity, provenance, source hierarchy, adapter version and preprocessing
-fields. Optional intrinsics retain the v1 definition. Object arrays and
-pickle are prohibited.
+The `.npz` file is a deterministic ZIP archive using fast, lossless DEFLATE
+compression. It contains one Unicode string scalar named `metadata`, whose
+value is compact JSON, and one NPY array for each supplied spatial field. JSON
+metadata carries `schema_version: 2` and the required identity, provenance,
+source hierarchy, adapter version and preprocessing fields. Optional
+intrinsics retain the v1 definition. Object arrays and pickle are prohibited.
 
 The filename is the SHA-256 hex digest of the compact JSON list
 `[dataset, release, source_id]`, followed by `.npz`. Read with:

@@ -18,7 +18,8 @@ def read_preview_arrays(path, *, cancel_event=None):
 
 def _read_preview_arrays(archive, *, cancel_event=None):
     arrays = read_arrays(archive, cancel_event=cancel_event)
-    return {name: arrays[name] for name in ("rgb", "range_m", "rays", "geometry_valid")}
+    return {name: value for name, value in arrays.items()
+            if name in {"rgb", "range_m", "rays", "geometry_valid", "disparity_px"}}
 
 
 def depth_to_viz(depth, valid):
@@ -35,17 +36,26 @@ def depth_to_viz(depth, valid):
     return viz
 
 
-def sample_figure(*, rgb, range_m, rays, geometry_valid):
+def sample_figure(*, rgb, range_m, rays, geometry_valid, disparity_px=None):
     from matplotlib import pyplot as plt
 
     figure = plt.figure(figsize=(13, 5), layout="constrained")
-    draw_sample(figure, rgb=rgb, range_m=range_m, rays=rays, geometry_valid=geometry_valid)
+    draw_sample(figure, rgb=rgb, range_m=range_m, rays=rays,
+                geometry_valid=geometry_valid, disparity_px=disparity_px)
     return figure
 
 
-def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
+def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, disparity_px=None, stacked=False):
     """Populate an empty figure and return its pixel-probe callback IDs."""
     validate_sample_arrays(rgb=rgb, range_m=range_m, rays=rays, geometry_valid=geometry_valid)
+    has_geometry = bool(np.asarray(geometry_valid).any())
+    if disparity_px is not None:
+        disparity_px = np.asarray(disparity_px)
+        if disparity_px.shape != np.asarray(range_m).shape:
+            raise ValueError("disparity_px must match the sample pixel grid")
+    use_disparity = not has_geometry and disparity_px is not None
+    depth_values = disparity_px if use_disparity else range_m
+    display_valid = np.isfinite(depth_values) if use_disparity else geometry_valid
     if stacked:
         grid = figure.add_gridspec(2, 2, width_ratios=(1, 1.25))
         image_slot, depth_slot, cloud_slot = grid[0, 0], grid[1, 0], grid[:, 1]
@@ -60,8 +70,9 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
     )
     image.imshow(rgb, interpolation="nearest")
     image.set_title("RGB")
-    depth.imshow(depth_to_viz(range_m, geometry_valid), interpolation="nearest")
-    depth.set_title("Euclidean range (Spectral, 1–99%)")
+    depth.imshow(depth_to_viz(-depth_values if use_disparity else depth_values, display_valid), interpolation="nearest")
+    depth.set_title("Stereo disparity (Q pixels; near red)" if use_disparity
+                    else "Euclidean range (Spectral, 1–99%)")
 
     distances = range_m[geometry_valid]
     points = rays[geometry_valid] * distances[:, None]
@@ -75,7 +86,8 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
         cloud.set_box_aspect(None, zoom=0.66)
     cloud.set(xlabel="X right (m)", ylabel="Y down (m)", zlabel="Z forward (m)")
     separator = "\n" if stacked else " "
-    cloud.set_title(f"Point cloud{separator}({distances.size:,} points)")
+    cloud.set_title("No calibrated point cloud" if use_disparity
+                    else f"Point cloud{separator}({distances.size:,} points)")
     if stacked:
         from matplotlib.ticker import MaxNLocator
 
@@ -111,7 +123,9 @@ def draw_sample(figure, *, rgb, range_m, rays, geometry_valid, stacked=False):
         for marker in markers:
             marker.set_data([col], [row])
         label = f"Pixel ({col}, {row})"
-        if geometry_valid[row, col]:
+        if use_disparity and display_valid[row, col]:
+            status.set_text(f"{label}   Disparity {disparity_px[row, col]:.3f} px (higher = nearer)")
+        elif geometry_valid[row, col]:
             distance = range_m[row, col]
             x, y, z = rays[row, col] * distance
             point_marker.set_data_3d([x], [y], [z])

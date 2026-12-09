@@ -111,14 +111,26 @@ def wipe_dataset(paths, dataset_paths, *, implementation=None):
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", action="append", dest="datasets",
+                        help="wipe only this configured dataset (repeat to select multiple)")
+    args = parser.parse_args()
     try:
         from config import dataset_paths
     except (ImportError, OSError, ValueError) as exc:
         raise SystemExit(f"Cannot load local dataset configuration: {exc}")
     if not dataset_paths:
         raise SystemExit("No datasets are configured in config_local.py")
-    raw_roots = [entry["raw"] for entry in dataset_paths.values()]
-    destinations = [Path(path) for entry in dataset_paths.values()
+    missing = set(args.datasets or ()) - set(dataset_paths)
+    if missing:
+        parser.error("dataset is not configured: " + ", ".join(sorted(missing)))
+    selected_paths = {name: paths for name, paths in dataset_paths.items()
+                      if not args.datasets or name in args.datasets}
+    if not selected_paths:
+        raise SystemExit("No configured datasets selected")
+    raw_roots = [entry["raw"] for entry in selected_paths.values()]
+    destinations = [Path(path) for entry in selected_paths.values()
                     for path in (entry["std"], entry["std_viz"])]
     resolved = [path.resolve() for path in destinations]
     if any(_is_below(left, right) for i, left in enumerate(resolved)
@@ -126,7 +138,7 @@ def main():
         raise SystemExit("Refusing to wipe: configured output directories overlap")
     skipped = []
     mounts = _read_mounts()
-    for dataset, paths in dataset_paths.items():
+    for dataset, paths in selected_paths.items():
         unavailable = False
         for role in ("std", "std_viz"):
             destination = Path(paths[role])
@@ -149,13 +161,13 @@ def main():
                 raise SystemExit(f"Refusing to wipe {dataset}.{role}: {exc}")
         if unavailable:
             skipped.append(dataset)
-    for dataset, paths in dataset_paths.items():
+    for dataset, paths in selected_paths.items():
         # If either configured output is unavailable, preserve both. This
         # avoids claiming a complete wipe while one destination is offline.
         if dataset in skipped:
             print(f"Skipped {dataset}: a configured output volume is unavailable", flush=True)
             continue
-        wipe_dataset(paths, dataset_paths)
+        wipe_dataset(paths, selected_paths)
         print(f"Wiped standardized samples and generated artifacts: {dataset}", flush=True)
     if skipped:
         print("Some configured datasets remain untouched because their storage is unavailable: "

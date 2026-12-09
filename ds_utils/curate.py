@@ -23,11 +23,9 @@ from .curation_catalog import _hierarchy_key
 
 
 def _scope_selected(rules, scope, default_include):
-    if scope.release is None:
-        return rules.get(Scope(scope.dataset), default_include)
     return is_hierarchy_selected(
         rules, scope.dataset, scope.release, scope.hierarchy, default_include
-    )
+    ) if scope.release is not None else rules.get(Scope(scope.dataset), default_include)
 
 
 def _single_monitor_geometry():
@@ -80,6 +78,7 @@ class _CurationWindow:
         except (TypeError, ValueError):
             self.open_sample_accepts_cancel = False
         self.catalogs = datasets
+        self.dataset_releases = {}
         self.scopes = {}
         self.samples = {}
         self.row_kind = {}
@@ -242,8 +241,6 @@ class _CurationWindow:
         self.tree.focus(first_row)
         self.tree.focus_set()
         self._render_selection(None)
-        for dataset_row in dataset_rows:
-            self._schedule_idle(self._load_children, dataset_row)
         root.bind("<Map>", self._set_initial_sash, add="+")
         self._schedule(300, self._set_initial_sash)
         self._schedule(100, self._poll_catalog_events)
@@ -371,8 +368,13 @@ class _CurationWindow:
             label.configure(wraplength=max(1, event.width - 16))
 
     def _populate(self, dataset, catalog):
+        releases, more = catalog.releases(limit=2)
         dataset_scope = Scope(dataset)
-        dataset_row = self.tree.insert("", "end", text=dataset, values=("☐", "…"), open=True)
+        if len(releases) == 1 and not more:
+            release = releases[0][0]
+            self.dataset_releases[dataset] = release
+            dataset_scope = Scope(dataset, release)
+        dataset_row = self.tree.insert("", "end", text=dataset, values=("☐", "…"), open=False)
         self.scopes[dataset_row] = dataset_scope
         self.row_kind[dataset_row] = "dataset"
         self._placeholder(dataset_row)
@@ -397,23 +399,27 @@ class _CurationWindow:
         scope = self.scopes[row]
         catalog = self.catalogs[scope.dataset]
         if kind == "dataset":
-            entries, more = catalog.releases(after=after)
-            for release, count, _direct in entries:
-                target_scope = Scope(scope.dataset, release)
-                child = next((candidate for candidate in self.tree.get_children(row)
-                              if self.scopes.get(candidate) == target_scope), None)
-                if child is None:
-                    child = self.tree.insert(row, "end", text=f"{release} · {count:,}", values=("☐", "—"))
-                    self.scopes[child] = target_scope
-                    self.row_kind[child] = "scope"
-                    self._placeholder(child)
+            release = self.dataset_releases.get(scope.dataset)
+            if release is None:
+                entries, more = catalog.releases(after=after)
+                for release_name, count, _direct in entries:
+                    target_scope = Scope(scope.dataset, release_name)
+                    child = next((candidate for candidate in self.tree.get_children(row)
+                                  if self.scopes.get(candidate) == target_scope), None)
+                    if child is None:
+                        child = self.tree.insert(row, "end", text=f"{release_name} · {count:,}", values=("☐", "—"))
+                        self.scopes[child] = target_scope
+                        self.row_kind[child] = "scope"
+                        self._placeholder(child)
+                    else:
+                        self.tree.item(child, text=f"{release_name} · {count:,}")
+                if more:
+                    self._more_row(row, "release", entries[-1][0])
                 else:
-                    self.tree.item(child, text=f"{release} · {count:,}")
-            if more:
-                self._more_row(row, "release", entries[-1][0])
-            else:
-                self._clear_more_rows(row, "release")
-        else:
+                    self._clear_more_rows(row, "release")
+                return
+            scope = Scope(scope.dataset, release)
+        if kind != "dataset" or scope.release is not None:
             parent_key = _hierarchy_key(scope.hierarchy) if scope.hierarchy else ""
             children, more_children = catalog.children(scope.release, parent_key, after=after)
             for label, _key, _hierarchy_json, count, _direct in children:
@@ -443,7 +449,8 @@ class _CurationWindow:
                 self._more_row(row, "samples", cursor)
             else:
                 self._clear_more_rows(row, "samples")
-            if scope.release is not None and not scope.hierarchy:
+            if (self.row_kind.get(row) == "scope" and scope.release is not None
+                    and not scope.hierarchy):
                 count = catalog.sample_count(scope.release)
                 self.tree.item(row, text=f"{scope.release} · {count:,}")
 
@@ -479,8 +486,11 @@ class _CurationWindow:
         self.tree.delete(row)
         if kind == "samples":
             scope = self.scopes[parent]
+            release = scope.release or self.dataset_releases.get(scope.dataset)
+            if release is None:
+                return
             page, more, next_cursor = self.catalogs[scope.dataset].samples(
-                scope.release, scope.hierarchy, after=cursor[1], limit=100, descendants=False,
+                release, scope.hierarchy, after=cursor[1], limit=100, descendants=False,
             )
             self._insert_samples(parent, page)
             if more:
@@ -514,6 +524,14 @@ class _CurationWindow:
         for child in self.tree.get_children(row):
             self._delete_subtree(child)
         self.loaded_rows.discard(row)
+        releases, more = self.catalogs[dataset].releases(limit=2)
+        self.dataset_releases.pop(dataset, None)
+        if len(releases) == 1 and not more:
+            release = releases[0][0]
+            self.dataset_releases[dataset] = release
+            self.scopes[row] = Scope(dataset, release)
+        else:
+            self.scopes[row] = Scope(dataset)
         self._load_children(row)
         affected = [current for current, scope in self.scopes.items()
                     if scope.dataset == dataset and self.tree.exists(current)]
@@ -521,6 +539,12 @@ class _CurationWindow:
         return affected
 
     def _refresh_dataset_tree(self, dataset):
+        releases, more = self.catalogs[dataset].releases(limit=2)
+        current_release = releases[0][0] if len(releases) == 1 and not more else None
+        if self.dataset_releases.get(dataset) != current_release:
+            return self._reset_dataset_tree(dataset)
+        if current_release is None:
+            self.dataset_releases.pop(dataset, None)
         rows = [row for row, scope in self.scopes.items()
                 if scope.dataset == dataset and self.row_kind.get(row) in ("dataset", "scope")
                 and self.tree.exists(row) and self.tree.item(row, "open")]
@@ -583,10 +607,9 @@ class _CurationWindow:
                 self.tree.set(row, "included", "Yes" if selected else "No")
             elif self.row_kind.get(row) in ("dataset", "scope"):
                 catalog = self.catalogs[scope.dataset]
-                total = (
-                    catalog.total_count() if scope.release is None
-                    else catalog.sample_count(scope.release, scope.hierarchy)
-                )
+                is_dataset_root = self.row_kind.get(row) == "dataset"
+                total = (catalog.total_count() if is_dataset_root or scope.release is None
+                         else catalog.sample_count(scope.release, scope.hierarchy))
                 included = catalog.included_count(
                     self.rules, self.default_include, scope.release, scope.hierarchy
                 )
@@ -628,16 +651,15 @@ class _CurationWindow:
         self.gallery_single_sample = False
 
         scope = self.scopes.get(row)
-        caption = " / ".join(
-            part for part in ((scope.dataset, scope.release, *scope.hierarchy) if scope else ())
-            if part is not None
-        )
+        release = (scope.release or self.dataset_releases.get(scope.dataset)) if scope else None
+        caption = " / ".join(part for part in ((scope.dataset, *scope.hierarchy) if scope else ()) if part)
         self.gallery_cursor = None
         self.gallery_has_more = False
         self.gallery_cursor_stack = [None]
-        if scope and scope.release is not None:
+        self.gallery_release = release
+        if scope and release is not None:
             self.gallery_samples, more, cursor = self.catalogs[scope.dataset].samples(
-                scope.release, scope.hierarchy, limit=_GALLERY_PAGE_SIZE,
+                release, scope.hierarchy, limit=_GALLERY_PAGE_SIZE,
             )
             self.gallery_cursor = cursor if more else None
             self.gallery_has_more = more
@@ -651,7 +673,8 @@ class _CurationWindow:
     def _change_page(self, direction):
         row = self._current_row()
         scope = self.scopes.get(row)
-        if not scope or scope.release is None:
+        release = (scope.release or self.dataset_releases.get(scope.dataset)) if scope else None
+        if not scope or release is None:
             return
         if direction < 0:
             if len(self.gallery_cursor_stack) < 2:
@@ -664,7 +687,7 @@ class _CurationWindow:
             after = self.gallery_cursor
             self.gallery_cursor_stack.append(after)
         page, more, cursor = self.catalogs[scope.dataset].samples(
-            scope.release, scope.hierarchy, after=after,
+            release, scope.hierarchy, after=after,
             limit=_GALLERY_PAGE_SIZE,
         )
         self.gallery_samples = page
@@ -735,10 +758,10 @@ class _CurationWindow:
                 axis.title.set_color("#ffffff")
                 axis.set_axis_off()
             axes[0].set_title("Loading sample…", color="#ffffff", fontsize=10, fontweight="semibold")
-            axes[1].set_title("Z-depth", color="#ffffff", fontsize=10, fontweight="semibold")
-            axes[2].set_title("RGB + Z-depth overlay", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[1].set_title("Depth / target", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[2].set_title("RGB + target overlay", color="#ffffff", fontsize=10, fontweight="semibold")
             axes[3].set_title("Ray Z", color="#ffffff", fontsize=10, fontweight="semibold")
-            axes[4].set_title("Z-depth distribution", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[4].set_title("Depth / target distribution", color="#ffffff", fontsize=10, fontweight="semibold")
             axes[4].set_axis_on()
             axes[4].tick_params(colors="#aebdc9", labelsize=8)
             for spine in axes[4].spines.values():
@@ -821,19 +844,33 @@ class _CurationWindow:
                 continue
             rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
             rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#ffffff", fontsize=10, fontweight="semibold")
-            z_depth = arrays["range_m"] * arrays["rays"][..., 2]
-            valid = arrays["geometry_valid"]
+            has_disparity = "disparity_px" in arrays
+            has_metric_geometry = bool(arrays["geometry_valid"].any())
+            z_depth = (arrays["range_m"] * arrays["rays"][..., 2]
+                       if has_metric_geometry else arrays.get("disparity_px", arrays["range_m"]))
+            valid = arrays["geometry_valid"] if has_metric_geometry else np.isfinite(z_depth)
             if self.gallery_single_sample:
-                if valid.any():
+                if valid.any() and has_metric_geometry:
                     self.open_3d_button.state(["!disabled"])
+                elif has_disparity and not has_metric_geometry:
+                    self.open_3d_button.state(["disabled"])
+                    self.detail.configure(text=f"{sample.source_id}\nDisparity targets; metric geometry unavailable")
                 else:
                     self.detail.configure(text=f"{sample.source_id}\nNo valid geometry for 3D")
-            z_depth_viz = depth_to_viz(z_depth, valid)
+            if has_disparity and not has_metric_geometry:
+                depth_axis.set_title("Stereo disparity (Q pixels)", color="#ffffff", fontsize=9)
+                if self.gallery_single_sample:
+                    self.detail.configure(text=f"{sample.source_id}\nDisparity targets; metric geometry unavailable")
+            z_depth_viz = depth_to_viz(-z_depth if has_disparity and not has_metric_geometry else z_depth, valid)
             depth_axis.imshow(z_depth_viz, interpolation="nearest")
             rgb_uint8 = np.rint(np.clip(arrays["rgb"], 0, 1) * 255).astype(np.uint8)
             overlay = ((rgb_uint8.astype(np.float32) + z_depth_viz) * 0.5).astype(np.uint8)
             interpolated_depth_axis.imshow(overlay, interpolation="nearest")
-            interpolated_depth_axis.set_title("RGB + Z-depth overlay", color="#ffffff", fontsize=10, fontweight="semibold")
+            interpolated_depth_axis.set_title(
+                "RGB + disparity overlay" if has_disparity and not has_metric_geometry
+                else "RGB + Z-depth overlay",
+                color="#ffffff", fontsize=10, fontweight="semibold",
+            )
             ray_z = arrays["rays"][..., 2]
             ray_min, ray_max = np.percentile(ray_z, (1, 99))
             if ray_max - ray_min < 1e-6:
@@ -845,14 +882,16 @@ class _CurationWindow:
                 interpolation="nearest",
             )
             ray_z_axis.set_title(
-                f"Ray Z · {ray_min:.2f} to {ray_max:.2f}",
+                ("Uncalibrated display rays" if has_disparity and not has_metric_geometry
+                 else f"Ray Z · {ray_min:.2f} to {ray_max:.2f}"),
                 color="#ffffff", fontsize=10, fontweight="semibold",
             )
             valid_depth = z_depth[valid]
             if valid_depth.size:
                 histogram_axis.hist(valid_depth, bins=48, color="#57c7b5", alpha=0.9)
-            histogram_axis.set_title("Z-depth distribution", color="#ffffff", fontsize=10, fontweight="semibold")
-            histogram_axis.set_xlabel("Meters", color="#aebdc9", fontsize=8)
+            metric_label = has_metric_geometry
+            histogram_axis.set_title("Z-depth distribution" if metric_label else "Disparity distribution", color="#ffffff", fontsize=10, fontweight="semibold")
+            histogram_axis.set_xlabel("Meters" if metric_label else "Quarter-resolution pixels", color="#aebdc9", fontsize=8)
             histogram_axis.set_ylabel("Pixels", color="#aebdc9", fontsize=8)
             histogram_axis.grid(axis="y", color="#35414d", alpha=0.7)
             changed = True
@@ -870,7 +909,8 @@ class _CurationWindow:
             parent = self._current_row()
             scope = self.scopes.get(parent)
             if (
-                sample is not None and scope is not None and scope.release == sample.release
+                sample is not None and scope is not None
+                and (scope.release or self.dataset_releases.get(scope.dataset)) == sample.release
                 and sample.hierarchy[:len(scope.hierarchy)] == scope.hierarchy
             ):
                 if parent not in self.loaded_rows:

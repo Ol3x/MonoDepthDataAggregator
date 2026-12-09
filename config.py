@@ -14,6 +14,10 @@ ibims_name = "iBims-1"
 nyuv2_name = "NYU-Depth-V2"
 hammer_name = "HAMMER"
 diode_name = "DIODE"
+tartanair_name = "TartanAir"
+urbansyn_name = "UrbanSyn"
+unrealstereo4k_name = "UnrealStereo4K"
+vkitti2_name = "vkitti2"
 
 DATASETS = (
     st3d_name,
@@ -25,6 +29,10 @@ DATASETS = (
     nyuv2_name,
     hammer_name,
     diode_name,
+    tartanair_name,
+    urbansyn_name,
+    unrealstereo4k_name,
+    vkitti2_name,
 )
 
 try:

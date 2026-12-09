@@ -32,6 +32,10 @@ def iter_project_samples(recipe, roots, *, on_excluded=None):
     """Yield verified, transformed samples meeting the recipe's post-crop coverage."""
     crop, minimum = _settings(recipe)
     for metadata, arrays in iter_samples(recipe["manifest"], roots):
+        if "disparity_px" in arrays and not arrays["geometry_valid"].any():
+            if on_excluded is not None:
+                on_excluded(metadata, 0.0)
+            continue
         if crop is not None:
             left, top, width, height = crop
             rows, cols = arrays["geometry_valid"].shape

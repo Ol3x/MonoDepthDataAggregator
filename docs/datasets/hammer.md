@@ -35,20 +35,24 @@ preprocessing produced the local representation. No original camera pose,
 extrinsics, mesh, or source RGB-depth correspondence files were found in the
 indexed sample directories.
 
-## Conversion gate
+## Current conversion and unresolved assumptions
 
-MoGe's file documentation defines `unit` as a multiplicative depth-unit
-factor and specifies logarithmic PNG decoding, but it does not identify the
-physical unit of these HAMMER values. The stored `unit=1` therefore does not,
-by itself, prove meters. The normalized intrinsics are syntactically usable,
-but there is no local independent calibration or camera pose with which to
-verify them. The legacy formatter interprets decoded depth as axial Z and
-converts it to Euclidean range; that is an implementation precedent, not
-independent evidence of the source depth convention.
+The adapter decodes the MoGe logarithmic PNG as `near * exp(((code - 1)/65533) *
+ln(far/near)) * unit`, treats the declared multiplier `unit=1` as meters,
+interprets values as axial Z, and uses the normalized zero-skew intrinsics to
+construct pixel rays and Euclidean range. The MoGe decoder defines the PNG
+encoding and multiplier; MoGe's training loader separately treats `depth_unit`
+as the dataset-to-meter scale. The local HAMMER files do not include the MoGe
+dataset configuration that would establish that `depth_unit=1` was assigned
+from source evidence. The axial-Z interpretation follows the older formatter,
+not an independent check against the rendered ground truth.
 
-Do not publish these samples until the local subset can be tied to the
-authors' rendered ground truth and its depth unit, depth quantity, image
-processing, and camera model can be independently verified. Useful evidence
-would include the exact subset-generation script or matching original-release
-files with calibration and pose. [MoGe depth and camera-file format](https://github.com/microsoft/MoGe/blob/main/docs/train.md) ·
-[MoGe depth decoder](https://github.com/microsoft/MoGe/blob/main/moge/utils/io.py)
+The adapter and first 10 publications were exercised on real data, but source
+provenance, metric scale, depth quantity, normalized-camera pixel convention,
+and RGB/depth correspondence remain unverified. These outputs must not be used
+as independently validated HAMMER metric ground truth until those questions
+are resolved. Evidence that would close the gap includes the exact MoGe
+subset-generation/configuration files or matching original-release data with
+calibration and pose. [MoGe depth and camera-file format](https://github.com/microsoft/MoGe/blob/main/docs/train.md) ·
+[MoGe depth decoder](https://github.com/microsoft/MoGe/blob/main/moge/utils/io.py) ·
+[MoGe training loader depth-unit handling](https://github.com/microsoft/MoGe/blob/main/moge/train/dataloader.py)

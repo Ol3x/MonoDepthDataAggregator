@@ -8,7 +8,6 @@ from pathlib import Path, PurePosixPath
 import numpy as np
 
 from .geometry import PinholeIntrinsics
-from .sample import validate_sample_arrays
 from .writer import write_sample
 
 
@@ -88,7 +87,6 @@ def _standardize(rgb: np.ndarray, raw_depth_m: np.ndarray) -> tuple[dict, dict]:
         "geometry_valid": valid,
         "source_observed": valid.copy(),
     }
-    validate_sample_arrays(**arrays)
     return arrays, {"intrinsics": asdict(_INTRINSICS)}
 
 

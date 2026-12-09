@@ -154,3 +154,30 @@ for angles in "60 45" "42.3 32.4"; do
   done
 done
 ```
+
+## Current canonical adapter and remaining uncertainty
+
+The adapter preserves the original split/domain/scene/scan hierarchy and the
+provided validity mask. It treats the released positive depth values as metric
+axial Z and converts them to Euclidean range using per-pixel unit rays. The
+FARO source and DIODE paper establish metric range measurements, while local
+matched-corner depth ratios across three independent train/validation pairs
+favor axial depth over radial range. RGB corner transfer across separate scans
+supports a square-pixel focal length near 1332 px with principal point (512,
+384) for this local extraction.
+
+This camera candidate conflicts with the official devkit intrinsics
+(886.81/927.06 px) and the paper's stated 60° × 45° crop FOV. The local RGB
+transfer measurements favor the narrower candidate, but do not settle the
+exact crop-generation calibration or pixel-center convention. The adapter
+records the selected model and the conflict in each sample's provenance. Treat
+DIODE outputs as using an evidence-based local camera hypothesis pending
+resolution of that discrepancy; do not treat dataset completion as maintainer
+validated.
+
+On 2026-12-03, 605 of the 26,229 locally indexed train/validation samples were
+published successfully with zero standardization errors. Processing was
+stopped at the user's request; 25,624 remain unprocessed. The first ten
+published archives were reopened, validated and matched exactly against fresh
+conversions of their raw RGB, depth and mask inputs. Current incremental counts
+are available from `python -m curate --status`.

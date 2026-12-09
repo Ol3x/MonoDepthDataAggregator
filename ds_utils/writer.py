@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PurePosixPath
 import sqlite3
 import stat
+import zipfile
 
 import numpy as np
 
@@ -96,12 +97,22 @@ def _archive_metadata(metadata: dict) -> tuple[str, bytes]:
 
 
 def _write_archive(stream, metadata: bytes, arrays: dict[str, np.ndarray]) -> None:
-    """Write deterministic, uncompressed NPZ data without object arrays."""
+    """Write a deterministic, fast-compressed NPZ without object arrays."""
     payload = {"metadata": np.asarray(metadata.decode("ascii"))}
     for name, value in arrays.items():
         array = np.asarray(value)
         payload[name] = np.ascontiguousarray(array, dtype=array.dtype.newbyteorder("<"))
-    np.savez(stream, **payload)
+    with zipfile.ZipFile(
+        stream, mode="w", compression=zipfile.ZIP_DEFLATED,
+        compresslevel=1, allowZip64=True,
+    ) as archive:
+        for name, array in payload.items():
+            entry = zipfile.ZipInfo(f"{name}.npy", date_time=(1980, 1, 1, 0, 0, 0))
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            entry.create_system = 3
+            entry.external_attr = 0o600 << 16
+            with archive.open(entry, mode="w", force_zip64=True) as member:
+                np.lib.format.write_array(member, array, allow_pickle=False)
 
 
 @contextmanager
@@ -146,13 +157,14 @@ def write_sample(
     expected_mount: str | Path,
     expected_source: str,
     metadata: dict,
-    support_status: str = "unverified",
+    support_status: str | None = None,
     rgb: np.ndarray,
     range_m: np.ndarray,
     rays: np.ndarray,
     geometry_valid: np.ndarray,
     source_observed: np.ndarray | None = None,
     depth_filled: np.ndarray | None = None,
+    disparity_px: np.ndarray | None = None,
     expected_mount_root: str | Path = "/",
 ) -> Path:
     """Publish one NPZ sample into a four-level numeric-sharded std directory.
@@ -170,12 +182,15 @@ def write_sample(
         geometry_valid=geometry_valid,
         source_observed=source_observed,
         depth_filled=depth_filled,
+        disparity_px=disparity_px,
     )
     arrays = {"rgb": rgb, "range_m": range_m, "rays": rays, "geometry_valid": geometry_valid}
     if source_observed is not None:
         arrays["source_observed"] = source_observed
     if depth_filled is not None:
         arrays["depth_filled"] = depth_filled
+    if disparity_px is not None:
+        arrays["disparity_px"] = disparity_px
     budget = len(encoded) + sum(np.asarray(value).nbytes for value in arrays.values())
     with allocate_sample_shard(
         destination,

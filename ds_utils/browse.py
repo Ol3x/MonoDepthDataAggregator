@@ -111,7 +111,7 @@ def _print_support_report(dataset_paths):
     uncounted = 0
     eligible_official = set()
     records = _human_validation_records(Path(__file__).resolve().parents[1] / ".agent" / "DATASET_VALIDATION.md")
-    print("Dataset | processed | supported | failed | unsupported | remaining | unverified")
+    print("Dataset | standardized-supported | failed | unprocessed")
     for dataset, paths in dataset_paths.items():
         try:
             from wipe import _mount_identity
@@ -122,7 +122,7 @@ def _print_support_report(dataset_paths):
             counts = read_dataset_kpi(paths["std"], dataset)
         if counts is None:
             uncounted += 1
-            counts = {key: 0 for key in ("processed", "supported", "failed", "unsupported", "remaining", "unverified")}
+            counts = {key: 0 for key in ("standardized-supported", "failed", "unprocessed")}
             detail = "inventory unavailable"
         else:
             detail = ""
@@ -133,21 +133,21 @@ def _print_support_report(dataset_paths):
                 current = counts["implementation"]
             if counts["implementation"] and counts["implementation"] != current:
                 source_total = int(counts["source_total"])
-                counts.update(processed=0, supported=0, unverified=0,
-                              failed=0, unsupported=0, remaining=source_total)
+                counts.update({"standardized-supported": 0, "failed": 0,
+                               "unprocessed": source_total, "remaining": source_total})
                 detail = "outputs obsolete; run standardize"
             totals.update({key: int(counts[key]) for key in
-                           ("processed", "supported", "failed", "unsupported", "remaining", "unverified")})
+                           ("standardized-supported", "failed", "unprocessed")})
             source_total = int(counts["source_total"])
-            if (source_total > 0 and counts["complete"] and counts["remaining"] == 0
+            if (source_total > 0 and counts["complete"] and counts["unprocessed"] == 0
                     and counts["failed"] == 0 and detail != "outputs obsolete; run standardize"):
                 eligible_official.add(dataset)
                 if (dataset not in records or records[dataset][1] != current
                         or records[dataset][2] != counts["source_digest"]):
                     awaiting += 1
-        print(f"{dataset} | {counts['processed']} | {counts['supported']} | {counts['failed']} | {counts['unsupported']} | {counts['remaining']} | {counts['unverified']} {detail}")
+        print(f"{dataset} | {counts['standardized-supported']} | {counts['failed']} | {counts['unprocessed']} {detail}")
     print("TOTAL | " + " | ".join(str(totals[key]) for key in
-          ("processed", "supported", "failed", "unsupported", "remaining", "unverified")))
+          ("standardized-supported", "failed", "unprocessed")))
     current_records = {}
     for dataset, (coefficient, fingerprint, source_digest) in records.items():
         try:
@@ -173,7 +173,7 @@ def main():
     parser.add_argument("--open", dest="source_id", help="preview this exact source ID")
     parser.add_argument("--project", type=Path, help="project selection JSON file")
     parser.add_argument("--gui", action="store_true", help="open all configured datasets for graphical curation")
-    parser.add_argument("--status", action="store_true", help="compute live processed and supported sample counts")
+    parser.add_argument("--status", action="store_true", help="read live standardized-supported, failed and unprocessed counts")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--select", action="store_const", dest="edit", const="select")
     action.add_argument("--exclude", action="store_const", dest="edit", const="exclude")

@@ -27,4 +27,8 @@ dataset_paths = {
     "NYU-Depth-V2": paths(root, "NYU-Depth-V2"),
     "HAMMER": paths(root, "HAMMER"),
     "DIODE": paths(root, "DIODE"),
+    "TartanAir": paths(root, "tartanair"),
+    "UrbanSyn": paths(root, "UrbanSyn"),
+    "UnrealStereo4K": paths(root, "UnrealStereo4K"),
+    "vkitti2": paths(root, "vkitti2"),
 }

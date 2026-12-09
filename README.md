@@ -4,6 +4,11 @@ MonoDepthDataAggregator helps researchers build reproducible mixtures of monocul
 
 The framework does not download datasets. You acquire data under each dataset's own access and license terms, then point the project at those local files.
 
+UnrealStereo4K-Q is supported as aligned RGB plus pixel-disparity targets.
+Because its quarter-resolution release omits camera calibration, these samples
+are browseable in `curate` but do not claim metric depth or point clouds. See
+`docs/datasets/unrealstereo4k.md`.
+
 ## Get started
 
 Create the project's environment and install it from this checkout:
@@ -21,7 +26,7 @@ Copy [`config_local.example.py`](config_local.example.py) to `config_local.py`. 
 
 Run commands from the repository with the project environment active, or prefix them with `mamba run -n monodepth-data-aggregator`.
 
-The primary user commands are `standardize`, `wipe` and `curate`. In a source checkout, invoke them as `python -m standardize`, `python -m wipe` and `python -m curate` as shown below. `python -m curate --status` reads the incremental sample state maintained by standardization and wiping. It does not walk raw trees or open standardized archives. Supported samples are limited to real-data validation cohorts encoded by the current adapters; other successfully standardized samples remain unverified. The catalog fingerprints both the processing implementation and the source identity inventory, so obsolete outputs are removed and regenerated on the next `standardize` run, and human completion decisions must match both fingerprints.
+The primary user commands are `standardize`, `wipe` and `curate`. In a source checkout, invoke them as `python -m standardize`, `python -m wipe` and `python -m curate`. `python -m curate --status` reads incremental sample state maintained by standardization and wiping without walking raw trees or opening standardized archives. Every successfully published sample is standardized-supported by construction; each source identity is in exactly one state: standardized-supported, failed, or unprocessed. The catalog fingerprints the processing implementation and source identity inventory, so obsolete outputs are removed and regenerated on the next `standardize` run.
 
 ### Standardize
 
@@ -31,7 +36,9 @@ python -m standardize
 
 This processes available configured datasets with supported integrations. It can be rerun after interruption and skips samples already standardized. Raw data stays unchanged. Storage checks run before output is written, and unavailable or unsafe destinations are reported.
 
-The currently integrated datasets and their scope are listed in the [dataset notes](docs/datasets/). Dataset availability depends on your local files and the specific release. Unsupported or scientifically unresolved formats are reported rather than converted using guessed geometry or scale.
+Use `python -m standardize --dataset structured3D --limit 10` to select one configured dataset and cap the number of source samples processed. Repeat `--dataset` to select multiple datasets.
+
+The currently integrated datasets and their scope are listed in the [dataset notes](docs/datasets/), including TartanAir V1, UrbanSyn and Virtual KITTI 2. Dataset availability depends on your local files and the specific release. Unsupported or scientifically unresolved formats are reported rather than converted using guessed geometry or scale.
 
 ### Wipe generated standardized data
 
@@ -40,6 +47,8 @@ python -m wipe
 ```
 
 This deletes generated data inside configured `std` and `std_viz` directories so it can be rebuilt with `standardize`. It retains only the small standardized sample-state catalog needed to report remaining source work inexpensively. It preserves raw datasets and curation projects. The command checks destination safety before deleting anything and reports configured output volumes that are unavailable.
+
+Use `python -m wipe --dataset structured3D` to wipe one configured dataset, or repeat `--dataset` to select several.
 
 ### Curate and aggregate
 
@@ -60,3 +69,7 @@ See [`docs/datasets/`](docs/datasets/) for acquisition references, release cover
 ## For contributors
 
 The project's objectives and agent operating guidance are in [`AGENTS.md`](AGENTS.md). Additional contributor workflows are documented in [`docs/development/README-legacy-workflows.md`](docs/development/README-legacy-workflows.md); dataset-specific scientific evidence belongs in `docs/datasets/`.
+UnrealStereo4K-Q is supported as aligned RGB plus pixel-disparity targets.
+Because the quarter-resolution release omits camera calibration, these samples
+are browseable in `curate` but do not claim metric depth or point clouds. See
+`docs/datasets/unrealstereo4k.md`.

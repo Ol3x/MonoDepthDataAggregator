@@ -12,7 +12,7 @@ from .sample import validate_sample_arrays
 
 
 REQUIRED_ARRAYS = {"rgb", "range_m", "rays", "geometry_valid"}
-OPTIONAL_ARRAYS = {"source_observed", "depth_filled"}
+OPTIONAL_ARRAYS = {"source_observed", "depth_filled", "disparity_px"}
 
 
 @contextmanager

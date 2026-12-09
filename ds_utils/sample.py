@@ -29,6 +29,7 @@ def validate_sample_arrays(
     geometry_valid: np.ndarray,
     source_observed: np.ndarray | None = None,
     depth_filled: np.ndarray | None = None,
+    disparity_px: np.ndarray | None = None,
 ) -> None:
     """Raise ValueError if the arrays violate the v1 spatial contract.
 
@@ -47,6 +48,10 @@ def validate_sample_arrays(
         source_observed = _require_grid("source_observed", source_observed, np.bool_, grid)
     if depth_filled is not None:
         depth_filled = _require_grid("depth_filled", depth_filled, np.bool_, grid)
+    if disparity_px is not None:
+        disparity_px = _require_grid("disparity_px", disparity_px, np.float32, grid)
+        if not np.all(np.where(np.isfinite(disparity_px), disparity_px >= 0, np.isnan(disparity_px))):
+            raise ValueError("disparity_px must be nonnegative where finite and NaN elsewhere")
 
     if not np.all((rgb >= 0) & (rgb <= 1)):
         raise ValueError("rgb values must be finite and within [0, 1]")

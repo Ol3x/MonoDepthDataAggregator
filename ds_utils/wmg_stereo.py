@@ -8,7 +8,6 @@ import re
 import numpy as np
 from PIL import Image
 
-from .sample import validate_sample_arrays
 from .storage import StoragePreflightError, preflight_output
 from .writer import SampleWriteError, write_sample
 
@@ -138,7 +137,6 @@ def _standardize_arrays(
         rays=rays64.astype(np.float32),
         geometry_valid=valid.astype(bool),
     )
-    validate_sample_arrays(**arrays)
     intrinsics = {"fx": fx, "fy": fy, "cx": cx, "cy": cy}
     return arrays, {**intrinsics, "baseline_m": baseline}
 

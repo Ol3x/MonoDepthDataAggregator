@@ -97,7 +97,7 @@ def _register_metadata(connection, sample_name, relative_path, metadata):
     return True
 
 
-def register_published_sample(root, sample_name, relative_path, metadata, *, support_status="unverified"):
+def register_published_sample(root, sample_name, relative_path, metadata, *, support_status=None):
     """Commit curation visibility and KPI state with a completed publication."""
     from .sharding import open_sample_catalog
 
@@ -123,7 +123,7 @@ def register_published_sample(root, sample_name, relative_path, metadata, *, sup
             "VALUES (?,?,?,?,?,'',?) ON CONFLICT(sample_name) DO UPDATE SET "
             "dataset=excluded.dataset,release=excluded.release,source_id=excluded.source_id,status=excluded.status,"
             "message='',generation=excluded.generation",
-            (sample_name, metadata["dataset"], metadata["release"], metadata["source_id"], support_status, generation),
+            (sample_name, metadata["dataset"], metadata["release"], metadata["source_id"], "standardized-supported", generation),
         )
         connection.execute(
             "INSERT INTO curation_state(key,value) VALUES ('available','1') "
@@ -140,7 +140,7 @@ def hide_samples_for_wipe(root):
             "INSERT INTO curation_state(key,value) VALUES ('available','0') "
             "ON CONFLICT(key) DO UPDATE SET value='0'"
         )
-        connection.execute("UPDATE source_state SET status='remaining',message=''")
+        connection.execute("UPDATE source_state SET status='unprocessed',message=''")
         connection.execute(
             "UPDATE dataset_state SET complete=0,pending_source_digest='',implementation=''")
 

@@ -8,7 +8,6 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-from .sample import validate_sample_arrays
 from .storage import StoragePreflightError
 from .writer import SampleWriteError, write_sample
 
@@ -188,7 +187,6 @@ def _standardize(color, world, depth, entities, orientation, center, scale, matr
         rays=rays,
         geometry_valid=rendered,
     )
-    validate_sample_arrays(**arrays)
     return arrays, inferred_fit
 
 
