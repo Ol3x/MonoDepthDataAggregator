@@ -30,6 +30,36 @@ micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims corridor_01
 
 To publish, replace `--check-only` with the confirmed mount arguments described in the README for the configured iBims-1 standardized directory. Repeating an identical conversion reuses the archive. Use `python -m ds_utils.browse iBims-1` to list published entries.
 
+## Convert the core list
+
+The adapter accepts several explicit stems or the full author-provided core
+imagelist. It processes in order and stops at the first error. Published
+archives before an error remain usable; rerun the same command after resolving
+the problem. Identity-based publication reuses byte-identical samples and
+reports conflicts without replacing existing files.
+
+Start with a read-only conversion of the entire list:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims --all --check-only
+```
+
+For publication, confirm the configured iBims-1 `std` mount with
+`findmnt -n --nofsroot -T "$std" -o TARGET,SOURCE,FSROOT`, as described in
+the README. Then pass the independently checked values:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.ibims --all \
+    --expected-mount "$target" --expected-source "$source" --expected-mount-root "$fsroot"
+```
+
+Open the saved real sample through the standard browser to inspect aligned
+RGB, Euclidean range and the full valid point cloud:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse iBims-1 --open m1455541/ibims1_core_raw/ibims1_core_raw/rgb/corridor_01.png
+```
+
 ## Core-wide plane audit
 
 From the checkout, run the read-only diagnostic on the configured extraction.
@@ -51,3 +81,7 @@ percentile was 2.148 mm. The highest median was 5.004 mm for wall label 5 of
 corridor_03 (49,272 valid pixels, within-plane 95th percentile 16.518 mm).
 These results characterize annotated planar regions. Surfaces without plane
 annotations and absolute sensor accuracy remain outside this check.
+
+The supported-sample scope is the full 100-image iBims-1 core raw list audited
+above. This evidence supports the standardized core samples; it is not a human
+completion validation for other iBims releases or annotations.

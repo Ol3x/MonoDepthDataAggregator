@@ -1,7 +1,11 @@
 """Desktop hierarchy and project selection alongside the sample preview."""
 
 from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
+from inspect import signature
 from queue import Empty, Queue
+from threading import Event, Lock
+import sqlite3
 import tkinter as tk
 from tkinter import font, ttk
 
@@ -11,18 +15,17 @@ from matplotlib.figure import Figure
 
 from .preview import depth_to_viz, open_polyscope_sample
 from .selection import (
-    Scope, is_selected, read_rules,
+    Scope, is_hierarchy_selected, is_selected, read_rules,
     update_default_include, update_rule,
 )
 from .storage import StoragePreflightError
+from .curation_catalog import _hierarchy_key
 
 
 def _scope_selected(rules, scope, default_include):
-    if scope.release is None:
-        return rules.get(Scope(scope.dataset), default_include)
-    return is_selected(
-        rules, scope.dataset, scope.release, scope.hierarchy, None, default_include
-    )
+    return is_hierarchy_selected(
+        rules, scope.dataset, scope.release, scope.hierarchy, default_include
+    ) if scope.release is not None else rules.get(Scope(scope.dataset), default_include)
 
 
 def _single_monitor_geometry():
@@ -62,25 +65,45 @@ _GALLERY_PAGE_SIZE = 3
 
 
 class _CurationWindow:
-    def __init__(self, root, dataset, samples, project, rules, default_include, protected_roots, open_sample):
+    def __init__(self, root, datasets, project, rules, default_include, protected_roots, open_sample):
         self.root = root
         self.project = project
         self.rules = rules
         self.default_include = default_include
         self.protected_roots = protected_roots
         self.open_sample = open_sample
+        try:
+            signature(open_sample).bind(None, None, Event())
+            self.open_sample_accepts_cancel = True
+        except (TypeError, ValueError):
+            self.open_sample_accepts_cancel = False
+        self.catalogs = datasets
+        self.dataset_releases = {}
         self.scopes = {}
         self.samples = {}
+        self.row_kind = {}
+        self.row_cursor = {}
+        self.loaded_rows = set()
         self.sample_rows = {}
         self.preview_row = None
         self.probe_callbacks = ()
-        self.gallery_executor = ThreadPoolExecutor(max_workers=2)
+        self.gallery_executor = ThreadPoolExecutor(max_workers=1)
         self.gallery_futures = []
         self.gallery_generation = 0
+        self.gallery_cancel = Event()
+        self.gallery_cache = OrderedDict()
+        self.gallery_cache_bytes = 0
+        self.gallery_cache_limit = 64 * 1024 * 1024
+        self.gallery_cache_lock = Lock()
         self.gallery_axes = {}
         self.gallery_pending = set()
+        self.catalog_availability = {
+            dataset: catalog.available() for dataset, catalog in self.catalogs.items()
+        }
+        self.pending_after_ids = set()
+        self.closed = False
 
-        root.title(f"Curate {dataset} — {project}")
+        root.title(f"Curate all datasets — {project}")
         root.geometry(_single_monitor_geometry())
         root.minsize(800, 460)
         for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
@@ -206,16 +229,74 @@ class _CurationWindow:
         self.canvas.mpl_connect("key_press_event", key_press_handler)
         self.canvas.mpl_connect("button_press_event", self._open_gallery_sample)
         self.gallery_samples = []
+        self.gallery_dataset = {}
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
 
-        dataset_row = self._populate(dataset, samples)
+        dataset_rows = [self._populate(dataset, catalog) for dataset, catalog in sorted(datasets.items())]
         self._refresh_counts()
         self.tree.bind("<<TreeviewSelect>>", self._render_selection)
-        self.tree.selection_set(dataset_row)
-        self.tree.focus(dataset_row)
+        self.tree.bind("<<TreeviewOpen>>", self._expand_row, add="+")
+        first_row = dataset_rows[0]
+        self.tree.selection_set(first_row)
+        self.tree.focus(first_row)
         self.tree.focus_set()
+        self._render_selection(None)
         root.bind("<Map>", self._set_initial_sash, add="+")
-        root.after(300, self._set_initial_sash)
+        self._schedule(300, self._set_initial_sash)
+        self._schedule(100, self._poll_catalog_events)
+
+    def _schedule(self, delay, callback, *args):
+        holder = {}
+
+        def invoke():
+            after_id = holder["id"]
+            self.pending_after_ids.discard(after_id)
+            if not self.closed:
+                callback(*args)
+
+        holder["id"] = self.root.after(delay, invoke)
+        self.pending_after_ids.add(holder["id"])
+        return holder["id"]
+
+    def _schedule_idle(self, callback, *args):
+        holder = {}
+
+        def invoke():
+            after_id = holder["id"]
+            self.pending_after_ids.discard(after_id)
+            if not self.closed:
+                callback(*args)
+
+        holder["id"] = self.root.after_idle(invoke)
+        self.pending_after_ids.add(holder["id"])
+        return holder["id"]
+
+    def close(self):
+        """Stop background work and cancel callbacks before destroying Tk."""
+        if self.closed:
+            return
+        self.closed = True
+        for catalog in self.catalogs.values():
+            catalog.close()
+        self.gallery_cancel.set()
+        for after_id in tuple(self.pending_after_ids):
+            try:
+                self.root.after_cancel(after_id)
+            except tk.TclError:
+                pass
+        self.pending_after_ids.clear()
+        if self.hover_after_id is not None:
+            self.hover_after_id = None
+        idle_draw_id = getattr(self.canvas, "_idle_draw_id", None)
+        if idle_draw_id is not None:
+            try:
+                self.canvas._tkcanvas.after_cancel(idle_draw_id)
+            except tk.TclError:
+                pass
+            self.canvas._idle_draw_id = None
+        for future in self.gallery_futures:
+            future.cancel()
+        self.gallery_executor.shutdown(wait=False, cancel_futures=True)
 
     def _set_initial_sash(self, _event=None):
         width = self.root.winfo_width()
@@ -234,7 +315,9 @@ class _CurationWindow:
         self.tree.configure(cursor="hand2" if row in self.samples else "")
         tags = list(self.tree.item(row, "tags"))
         self.tree.item(row, tags=(*tags, "pointer-hover"))
-        self.hover_after_id = self.root.after(450, self._show_tree_tooltip, row, event.x_root, event.y_root)
+        self.hover_after_id = self._schedule(
+            450, self._show_tree_tooltip, row, event.x_root, event.y_root
+        )
 
     def _tree_leave(self, _event):
         self._clear_tree_hover()
@@ -243,7 +326,11 @@ class _CurationWindow:
 
     def _clear_tree_hover(self):
         if self.hover_after_id is not None:
-            self.root.after_cancel(self.hover_after_id)
+            try:
+                self.root.after_cancel(self.hover_after_id)
+            except tk.TclError:
+                pass
+            self.pending_after_ids.discard(self.hover_after_id)
             self.hover_after_id = None
         if self.hover_popup is not None:
             self.hover_popup.destroy()
@@ -280,54 +367,253 @@ class _CurationWindow:
         for label in (self.detail, self.preview_error, self.notice):
             label.configure(wraplength=max(1, event.width - 16))
 
-    def _populate(self, dataset, samples):
+    def _populate(self, dataset, catalog):
+        releases, more = catalog.releases(limit=2)
         dataset_scope = Scope(dataset)
-        dataset_row = self.tree.insert("", "end", text=dataset, open=True)
+        if len(releases) == 1 and not more:
+            release = releases[0][0]
+            self.dataset_releases[dataset] = release
+            dataset_scope = Scope(dataset, release)
+        dataset_row = self.tree.insert("", "end", text=dataset, values=("☐", "…"), open=False)
         self.scopes[dataset_row] = dataset_scope
-        groups = {}
-        for sample in samples:
-            parent = dataset_row
-            for length in range(len(sample.hierarchy) + 1):
-                prefix = sample.hierarchy[:length]
-                scope = Scope(dataset, sample.release, prefix)
-                if scope not in groups:
-                    label = prefix[-1] if prefix else sample.release
-                    groups[scope] = self.tree.insert(parent, "end", text=label)
-                    self.scopes[groups[scope]] = scope
-                parent = groups[scope]
-            label = sample.source_id.rstrip("/").rsplit("/", 1)[-1] or sample.source_id
-            row = self.tree.insert(parent, "end", text=label)
-            self.scopes[row] = Scope(dataset, sample.release, source_id=sample.source_id)
-            self.samples[row] = sample
-            self.sample_rows[sample] = row
+        self.row_kind[dataset_row] = "dataset"
+        self._placeholder(dataset_row)
         return dataset_row
 
-    def _refresh_counts(self):
-        counts = {row: [0, 0] for row in self.scopes}
-        for row, sample in self.samples.items():
-            scope = self.scopes[row]
-            selected = is_selected(
-                self.rules, scope.dataset, sample.release, sample.hierarchy, sample.source_id,
-                self.default_include,
+    def _placeholder(self, row):
+        self.tree.insert(row, "end", text="", tags=("placeholder",))
+
+    def _expand_row(self, event):
+        row = self.tree.focus()
+        if row not in self.loaded_rows and self.row_kind.get(row) in ("dataset", "scope"):
+            self._load_children(row)
+
+    def _load_children(self, row, *, after=None, merge=False):
+        initial = after is None and not merge
+        self.loaded_rows.add(row)
+        if initial:
+            for child in self.tree.get_children(row):
+                if "placeholder" in self.tree.item(child, "tags"):
+                    self.tree.delete(child)
+        kind = self.row_kind.get(row)
+        scope = self.scopes[row]
+        catalog = self.catalogs[scope.dataset]
+        if kind == "dataset":
+            release = self.dataset_releases.get(scope.dataset)
+            if release is None:
+                entries, more = catalog.releases(after=after)
+                for release_name, count, _direct in entries:
+                    target_scope = Scope(scope.dataset, release_name)
+                    child = next((candidate for candidate in self.tree.get_children(row)
+                                  if self.scopes.get(candidate) == target_scope), None)
+                    if child is None:
+                        child = self.tree.insert(row, "end", text=f"{release_name} · {count:,}", values=("☐", "—"))
+                        self.scopes[child] = target_scope
+                        self.row_kind[child] = "scope"
+                        self._placeholder(child)
+                    else:
+                        self.tree.item(child, text=f"{release_name} · {count:,}")
+                if more:
+                    self._more_row(row, "release", entries[-1][0])
+                else:
+                    self._clear_more_rows(row, "release")
+                return
+            scope = Scope(scope.dataset, release)
+        if kind != "dataset" or scope.release is not None:
+            parent_key = _hierarchy_key(scope.hierarchy) if scope.hierarchy else ""
+            children, more_children = catalog.children(scope.release, parent_key, after=after)
+            for label, _key, _hierarchy_json, count, _direct in children:
+                hierarchy = (*scope.hierarchy, label)
+                target_scope = Scope(scope.dataset, scope.release, hierarchy)
+                child = next((candidate for candidate in self.tree.get_children(row)
+                              if self.scopes.get(candidate) == target_scope), None)
+                if child is None:
+                    child = self.tree.insert(row, "end", text=f"{label} · {count:,}", values=("☐", "—"))
+                    self.scopes[child] = target_scope
+                    self.row_kind[child] = "scope"
+                    self._placeholder(child)
+                else:
+                    self.tree.item(child, text=f"{label} · {count:,}")
+            if initial or merge:
+                samples, more_samples, cursor = catalog.samples(
+                    scope.release, scope.hierarchy, limit=100, descendants=False,
+                )
+                self._insert_samples(row, samples)
+            else:
+                more_samples, cursor = False, None
+            if more_children:
+                self._more_row(row, "children", children[-1][0])
+            else:
+                self._clear_more_rows(row, "children")
+            if more_samples:
+                self._more_row(row, "samples", cursor)
+            else:
+                self._clear_more_rows(row, "samples")
+            if (self.row_kind.get(row) == "scope" and scope.release is not None
+                    and not scope.hierarchy):
+                count = catalog.sample_count(scope.release)
+                self.tree.item(row, text=f"{scope.release} · {count:,}")
+
+    def _insert_samples(self, parent, samples):
+        for sample in samples:
+            existing = self.sample_rows.get(sample)
+            if existing is not None and self.tree.exists(existing):
+                continue
+            label = sample.source_id.rstrip("/").rsplit("/", 1)[-1] or sample.source_id
+            row = self.tree.insert(parent, "end", text=label, values=("☐", "—"))
+            self.scopes[row] = Scope(self.scopes[parent].dataset, sample.release, source_id=sample.source_id)
+            self.samples[row] = sample
+            self.row_kind[row] = "sample"
+            self.sample_rows[sample] = row
+
+    def _more_row(self, parent, kind, cursor):
+        self._clear_more_rows(parent, kind)
+        row = self.tree.insert(parent, "end", text="Load more…", values=("", ""))
+        self.row_kind[row] = f"more:{kind}"
+        self.row_cursor[row] = cursor
+
+    def _clear_more_rows(self, parent, kind):
+        for row in self.tree.get_children(parent):
+            if self.row_kind.get(row) == f"more:{kind}":
+                self.tree.delete(row)
+                self.row_kind.pop(row, None)
+                self.row_cursor.pop(row, None)
+
+    def _load_more(self, row):
+        parent = self.tree.parent(row)
+        kind = self.row_kind[row].split(":", 1)[1]
+        cursor = self.row_cursor[row]
+        self.tree.delete(row)
+        if kind == "samples":
+            scope = self.scopes[parent]
+            release = scope.release or self.dataset_releases.get(scope.dataset)
+            if release is None:
+                return
+            page, more, next_cursor = self.catalogs[scope.dataset].samples(
+                release, scope.hierarchy, after=cursor[1], limit=100, descendants=False,
             )
-            self.tree.set(row, "included", "Yes" if selected else "No")
-            self.tree.set(row, "include_rule", "☑" if selected else "☐")
-            parent = self.tree.parent(row)
-            while parent:
-                counts[parent][0] += selected
-                counts[parent][1] += 1
-                parent = self.tree.parent(parent)
-        for row, scope in self.scopes.items():
+            self._insert_samples(parent, page)
+            if more:
+                self._more_row(parent, "samples", next_cursor)
+        else:
+            self.loaded_rows.discard(parent)
+            self._load_children(parent, after=cursor)
+
+    def _delete_subtree(self, row):
+        for child in self.tree.get_children(row):
+            self._delete_subtree(child)
+        sample = self.samples.pop(row, None)
+        if sample is not None:
+            self.sample_rows.pop(sample, None)
+        self.scopes.pop(row, None)
+        self.row_kind.pop(row, None)
+        self.row_cursor.pop(row, None)
+        self.loaded_rows.discard(row)
+        if self.tree.exists(row):
+            self.tree.delete(row)
+
+    def _dataset_row(self, dataset):
+        return next((row for row, scope in self.scopes.items()
+                     if scope.dataset == dataset and self.row_kind.get(row) == "dataset"
+                     and self.tree.exists(row)), None)
+
+    def _reset_dataset_tree(self, dataset):
+        row = self._dataset_row(dataset)
+        if row is None:
+            return []
+        for child in self.tree.get_children(row):
+            self._delete_subtree(child)
+        self.loaded_rows.discard(row)
+        releases, more = self.catalogs[dataset].releases(limit=2)
+        self.dataset_releases.pop(dataset, None)
+        if len(releases) == 1 and not more:
+            release = releases[0][0]
+            self.dataset_releases[dataset] = release
+            self.scopes[row] = Scope(dataset, release)
+        else:
+            self.scopes[row] = Scope(dataset)
+        self._load_children(row)
+        affected = [current for current, scope in self.scopes.items()
+                    if scope.dataset == dataset and self.tree.exists(current)]
+        self._refresh_counts(affected)
+        return affected
+
+    def _refresh_dataset_tree(self, dataset):
+        releases, more = self.catalogs[dataset].releases(limit=2)
+        current_release = releases[0][0] if len(releases) == 1 and not more else None
+        if self.dataset_releases.get(dataset) != current_release:
+            return self._reset_dataset_tree(dataset)
+        if current_release is None:
+            self.dataset_releases.pop(dataset, None)
+        rows = [row for row, scope in self.scopes.items()
+                if scope.dataset == dataset and self.row_kind.get(row) in ("dataset", "scope")
+                and self.tree.exists(row) and self.tree.item(row, "open")]
+
+        def depth(row):
+            result = 0
+            while row:
+                result += 1
+                row = self.tree.parent(row)
+            return result
+
+        rows.sort(key=depth)
+        for row in rows:
+            self._load_children(row, merge=True)
+        affected = [current for current, scope in self.scopes.items()
+                    if scope.dataset == dataset and self.tree.exists(current)]
+        self._refresh_counts(affected)
+        return affected
+
+    def _poll_catalog_events(self):
+        for dataset, catalog in self.catalogs.items():
+            try:
+                changed = catalog.changed()
+                available = catalog.available()
+            except (OSError, sqlite3.Error, ValueError) as exc:
+                self.notice.configure(text=f"{dataset}: sample catalog unavailable: {exc}")
+                continue
+            if not changed:
+                continue
+            previous = self.catalog_availability.get(dataset, False)
+            self.catalog_availability[dataset] = available
+            if previous != available:
+                self._reset_dataset_tree(dataset)
+            elif available:
+                self._refresh_dataset_tree(dataset)
+        if not self.closed:
+            self._schedule(100, self._poll_catalog_events)
+
+    def _refresh_counts(self, rows=None):
+        if rows is None:
+            for row in tuple(self.row_kind):
+                if not self.tree.exists(row):
+                    self.row_kind.pop(row, None)
+                    self.row_cursor.pop(row, None)
+                    self.loaded_rows.discard(row)
+            scopes = tuple(self.scopes.items())
+        else:
+            scopes = ((row, self.scopes[row]) for row in rows if row in self.scopes)
+        for row, scope in scopes:
+            if not self.tree.exists(row):
+                continue
             selected = is_selected(
-                self.rules, scope.dataset, scope.release, scope.hierarchy,
+                self.rules, scope.dataset, self.samples[row].release, self.samples[row].hierarchy,
                 self.samples[row].source_id, self.default_include,
             ) if row in self.samples else _scope_selected(
                 self.rules, scope, self.default_include
             )
             self.tree.set(row, "include_rule", "☑" if selected else "☐")
-        for row, (included, total) in counts.items():
-            if total:
-                self.tree.set(row, "included", f"{included}/{total}")
+            if row in self.samples:
+                self.tree.set(row, "included", "Yes" if selected else "No")
+            elif self.row_kind.get(row) in ("dataset", "scope"):
+                catalog = self.catalogs[scope.dataset]
+                is_dataset_root = self.row_kind.get(row) == "dataset"
+                total = (catalog.total_count() if is_dataset_root or scope.release is None
+                         else catalog.sample_count(scope.release, scope.hierarchy))
+                included = catalog.included_count(
+                    self.rules, self.default_include, scope.release, scope.hierarchy
+                )
+                self.tree.set(row, "included", f"{included:,}/{total:,}")
 
     def _current_row(self):
         selected = self.tree.selection()
@@ -338,8 +624,12 @@ class _CurationWindow:
         if row == self.preview_row:
             return
         self.preview_row = row
+        selected_scope = self.scopes.get(row)
         self.notice.configure(text="")
         self.preview_error.pack_forget()
+        if row in self.row_kind and self.row_kind[row].startswith("more:"):
+            self._load_more(row)
+            return
         for callback in self.probe_callbacks:
             self.canvas.mpl_disconnect(callback)
         self.probe_callbacks = ()
@@ -349,59 +639,98 @@ class _CurationWindow:
             self.open_3d_button.state(["disabled"])
             self.gallery_single_sample = True
             self.gallery_samples = [sample]
+            self.gallery_cursor = None
+            self.gallery_has_more = False
+            self.gallery_cursor_stack = [None]
+            self.gallery_dataset[sample] = self.scopes[row].dataset
             self.detail.configure(text=f"{sample.source_id}\n2D sample views")
-            self._draw_scene_gallery()
+            self._queue_scene_gallery()
             self.canvas.draw_idle()
             return
         self.open_3d_button.state(["disabled"])
         self.gallery_single_sample = False
 
         scope = self.scopes.get(row)
-        caption = " / ".join(
-            part for part in ((scope.dataset, scope.release, *scope.hierarchy) if scope else ())
-            if part is not None
-        )
-        self.gallery_samples = [
-            candidate for candidate in self.samples.values()
-            if (scope.release is None or candidate.release == scope.release)
-            and candidate.hierarchy[:len(scope.hierarchy)] == scope.hierarchy
-        ] if scope else []
+        release = (scope.release or self.dataset_releases.get(scope.dataset)) if scope else None
+        caption = " / ".join(part for part in ((scope.dataset, *scope.hierarchy) if scope else ()) if part)
+        self.gallery_cursor = None
+        self.gallery_has_more = False
+        self.gallery_cursor_stack = [None]
+        self.gallery_release = release
+        if scope and release is not None:
+            self.gallery_samples, more, cursor = self.catalogs[scope.dataset].samples(
+                release, scope.hierarchy, limit=_GALLERY_PAGE_SIZE,
+            )
+            self.gallery_cursor = cursor if more else None
+            self.gallery_has_more = more
+        else:
+            self.gallery_samples = []
+        self.gallery_dataset.update({candidate: scope.dataset for candidate in self.gallery_samples})
         self.detail.configure(text=f"{caption}\nScene samples · select a row to inspect its 2D views.")
-        self._draw_scene_gallery()
+        self._queue_scene_gallery()
         self.canvas.draw_idle()
 
     def _change_page(self, direction):
-        start = self.page_start + direction * _GALLERY_PAGE_SIZE
-        if 0 <= start < len(self.gallery_samples):
-            self.page_start = start
-            self._draw_scene_gallery()
-            self.canvas.draw_idle()
+        row = self._current_row()
+        scope = self.scopes.get(row)
+        release = (scope.release or self.dataset_releases.get(scope.dataset)) if scope else None
+        if not scope or release is None:
+            return
+        if direction < 0:
+            if len(self.gallery_cursor_stack) < 2:
+                return
+            self.gallery_cursor_stack.pop()
+            after = self.gallery_cursor_stack[-1]
+        else:
+            if not self.gallery_has_more or self.gallery_cursor is None:
+                return
+            after = self.gallery_cursor
+            self.gallery_cursor_stack.append(after)
+        page, more, cursor = self.catalogs[scope.dataset].samples(
+            release, scope.hierarchy, after=after,
+            limit=_GALLERY_PAGE_SIZE,
+        )
+        self.gallery_samples = page
+        self.gallery_cursor = cursor if more else None
+        self.gallery_has_more = more
+        self.gallery_dataset.update({candidate: scope.dataset for candidate in page})
+        self.page_start = 0
+        self._queue_scene_gallery()
+        self.canvas.draw_idle()
 
-    def _draw_scene_gallery(self):
+    def _queue_scene_gallery(self):
+        """Immediately show the current selection and cancel stale preview work."""
+        self.gallery_cancel.set()
+        for future in self.gallery_futures:
+            future.cancel()
+        self.gallery_futures.clear()
+        self.gallery_generation += 1
+        generation = self.gallery_generation
+        self.gallery_cancel = Event()
+        self.gallery_pending.clear()
+        self._draw_scene_gallery(generation)
+
+    def _draw_scene_gallery(self, generation):
+        if generation != self.gallery_generation:
+            return
         self.figure.clear()
         self.toolbar.update()
         self.preview_error.pack_forget()
         self.preview_error.configure(text="")
-        for future in self.gallery_futures:
-            future.cancel()
         self.gallery_futures.clear()
-        # Running reads finish into their original queue when the user navigates.
         self.gallery_results = Queue()
         total = len(self.gallery_samples)
         visible = self.gallery_samples[self.page_start:self.page_start + _GALLERY_PAGE_SIZE]
-        if total > _GALLERY_PAGE_SIZE:
+        if self.gallery_has_more or len(self.gallery_cursor_stack) > 1:
             self.page_controls.pack(side="right")
-            end = self.page_start + len(visible)
-            self.page_label.configure(text=f"{self.page_start + 1}–{end} of {total}")
-            self.previous_page.state(["disabled" if self.page_start == 0 else "!disabled"])
-            self.next_page.state(["disabled" if end == total else "!disabled"])
+            page_number = len(self.gallery_cursor_stack)
+            self.page_label.configure(text=f"Page {page_number}")
+            self.previous_page.state(["disabled" if page_number == 1 else "!disabled"])
+            self.next_page.state(["!disabled" if self.gallery_has_more else "disabled"])
         else:
             self.page_controls.pack_forget()
 
-        self.gallery_generation += 1
-        generation = self.gallery_generation
         self.gallery_axes.clear()
-        self.gallery_pending.clear()
         rows = max(1, len(visible))
         if self.gallery_single_sample:
             grid = self.figure.add_gridspec(
@@ -429,10 +758,10 @@ class _CurationWindow:
                 axis.title.set_color("#ffffff")
                 axis.set_axis_off()
             axes[0].set_title("Loading sample…", color="#ffffff", fontsize=10, fontweight="semibold")
-            axes[1].set_title("Z-depth", color="#ffffff", fontsize=10, fontweight="semibold")
-            axes[2].set_title("RGB + Z-depth overlay", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[1].set_title("Depth / target", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[2].set_title("RGB + target overlay", color="#ffffff", fontsize=10, fontweight="semibold")
             axes[3].set_title("Ray Z", color="#ffffff", fontsize=10, fontweight="semibold")
-            axes[4].set_title("Z-depth distribution", color="#ffffff", fontsize=10, fontweight="semibold")
+            axes[4].set_title("Depth / target distribution", color="#ffffff", fontsize=10, fontweight="semibold")
             axes[4].set_axis_on()
             axes[4].tick_params(colors="#aebdc9", labelsize=8)
             for spine in axes[4].spines.values():
@@ -440,20 +769,52 @@ class _CurationWindow:
             self.gallery_axes[sample] = axes
             self.gallery_pending.add(sample)
             self.gallery_futures.append(self.gallery_executor.submit(
-                self._load_gallery_sample, self.gallery_results, generation, index, sample
+                self._load_gallery_sample, self.gallery_results, generation, index, sample,
+                self.gallery_cancel,
             ))
         if self.gallery_samples:
             self.root = self.tree.winfo_toplevel()
-            self.root.after(30, self._show_gallery_results, generation)
+            self._schedule(30, self._show_gallery_results, generation)
 
-    def _load_gallery_sample(self, results, generation, index, sample):
+    def _load_gallery_sample(self, results, generation, index, sample, cancel_event):
+        if cancel_event.is_set():
+            return
+        with self.gallery_cache_lock:
+            cached = self.gallery_cache.get(sample)
+            if cached is not None:
+                self.gallery_cache.move_to_end(sample)
+        if cached is not None:
+            if not cancel_event.is_set():
+                results.put((generation, index, sample, cached, None))
+            return
         try:
-            result = self.open_sample(sample)
+            if self.open_sample_accepts_cancel:
+                result = self.open_sample(
+                    self.gallery_dataset[sample], sample, cancel_event
+                )
+            else:
+                result = self.open_sample(self.gallery_dataset[sample], sample)
             error = None
         except (OSError, RuntimeError, ValueError) as exc:
             result = None
             error = str(exc)
+        if cancel_event.is_set():
+            return
         results.put((generation, index, sample, result, error))
+
+    def _cache_gallery_sample(self, sample, arrays):
+        size = sum(value.nbytes for value in arrays.values())
+        if size > self.gallery_cache_limit:
+            return
+        with self.gallery_cache_lock:
+            previous = self.gallery_cache.pop(sample, None)
+            if previous is not None:
+                self.gallery_cache_bytes -= sum(value.nbytes for value in previous.values())
+            self.gallery_cache[sample] = arrays
+            self.gallery_cache_bytes += size
+            while self.gallery_cache_bytes > self.gallery_cache_limit and self.gallery_cache:
+                _old_sample, old_arrays = self.gallery_cache.popitem(last=False)
+                self.gallery_cache_bytes -= sum(value.nbytes for value in old_arrays.values())
 
     def _show_gallery_results(self, generation):
         import numpy as np
@@ -472,6 +833,8 @@ class _CurationWindow:
             self.gallery_pending.discard(sample)
             if axes is None:
                 continue
+            if error is None:
+                self._cache_gallery_sample(sample, arrays)
             rgb_axis, depth_axis, interpolated_depth_axis, ray_z_axis, histogram_axis = axes
             if error:
                 rgb_axis.set_title("Preview unavailable", color="#ff9a9a", fontsize=9)
@@ -481,19 +844,33 @@ class _CurationWindow:
                 continue
             rgb_axis.imshow(arrays["rgb"], interpolation="nearest")
             rgb_axis.set_title(sample.source_id.rsplit("/", 1)[-1], color="#ffffff", fontsize=10, fontweight="semibold")
-            z_depth = arrays["range_m"] * arrays["rays"][..., 2]
-            valid = arrays["geometry_valid"]
+            has_disparity = "disparity_px" in arrays
+            has_metric_geometry = bool(arrays["geometry_valid"].any())
+            z_depth = (arrays["range_m"] * arrays["rays"][..., 2]
+                       if has_metric_geometry else arrays.get("disparity_px", arrays["range_m"]))
+            valid = arrays["geometry_valid"] if has_metric_geometry else np.isfinite(z_depth)
             if self.gallery_single_sample:
-                if valid.any():
+                if valid.any() and has_metric_geometry:
                     self.open_3d_button.state(["!disabled"])
+                elif has_disparity and not has_metric_geometry:
+                    self.open_3d_button.state(["disabled"])
+                    self.detail.configure(text=f"{sample.source_id}\nDisparity targets; metric geometry unavailable")
                 else:
                     self.detail.configure(text=f"{sample.source_id}\nNo valid geometry for 3D")
-            z_depth_viz = depth_to_viz(z_depth, valid)
+            if has_disparity and not has_metric_geometry:
+                depth_axis.set_title("Stereo disparity (Q pixels)", color="#ffffff", fontsize=9)
+                if self.gallery_single_sample:
+                    self.detail.configure(text=f"{sample.source_id}\nDisparity targets; metric geometry unavailable")
+            z_depth_viz = depth_to_viz(-z_depth if has_disparity and not has_metric_geometry else z_depth, valid)
             depth_axis.imshow(z_depth_viz, interpolation="nearest")
             rgb_uint8 = np.rint(np.clip(arrays["rgb"], 0, 1) * 255).astype(np.uint8)
             overlay = ((rgb_uint8.astype(np.float32) + z_depth_viz) * 0.5).astype(np.uint8)
             interpolated_depth_axis.imshow(overlay, interpolation="nearest")
-            interpolated_depth_axis.set_title("RGB + Z-depth overlay", color="#ffffff", fontsize=10, fontweight="semibold")
+            interpolated_depth_axis.set_title(
+                "RGB + disparity overlay" if has_disparity and not has_metric_geometry
+                else "RGB + Z-depth overlay",
+                color="#ffffff", fontsize=10, fontweight="semibold",
+            )
             ray_z = arrays["rays"][..., 2]
             ray_min, ray_max = np.percentile(ray_z, (1, 99))
             if ray_max - ray_min < 1e-6:
@@ -505,27 +882,44 @@ class _CurationWindow:
                 interpolation="nearest",
             )
             ray_z_axis.set_title(
-                f"Ray Z · {ray_min:.2f} to {ray_max:.2f}",
+                ("Uncalibrated display rays" if has_disparity and not has_metric_geometry
+                 else f"Ray Z · {ray_min:.2f} to {ray_max:.2f}"),
                 color="#ffffff", fontsize=10, fontweight="semibold",
             )
             valid_depth = z_depth[valid]
             if valid_depth.size:
                 histogram_axis.hist(valid_depth, bins=48, color="#57c7b5", alpha=0.9)
-            histogram_axis.set_title("Z-depth distribution", color="#ffffff", fontsize=10, fontweight="semibold")
-            histogram_axis.set_xlabel("Meters", color="#aebdc9", fontsize=8)
+            metric_label = has_metric_geometry
+            histogram_axis.set_title("Z-depth distribution" if metric_label else "Disparity distribution", color="#ffffff", fontsize=10, fontweight="semibold")
+            histogram_axis.set_xlabel("Meters" if metric_label else "Quarter-resolution pixels", color="#aebdc9", fontsize=8)
             histogram_axis.set_ylabel("Pixels", color="#aebdc9", fontsize=8)
             histogram_axis.grid(axis="y", color="#35414d", alpha=0.7)
             changed = True
         if changed:
             self.canvas.draw_idle()
         if self.gallery_pending:
-            self.root.after(50, self._show_gallery_results, generation)
+            self._schedule(50, self._show_gallery_results, generation)
 
     def _open_gallery_sample(self, event):
         if event.button != 1 or event.inaxes is None:
             return
         sample = getattr(event.inaxes, "_mdda_sample", None)
         row = self.sample_rows.get(sample)
+        if row is None:
+            parent = self._current_row()
+            scope = self.scopes.get(parent)
+            if (
+                sample is not None and scope is not None
+                and (scope.release or self.dataset_releases.get(scope.dataset)) == sample.release
+                and sample.hierarchy[:len(scope.hierarchy)] == scope.hierarchy
+            ):
+                if parent not in self.loaded_rows:
+                    self._load_children(parent)
+                row = self.tree.insert(parent, "end", text=sample.source_id, values=("☐", "—"))
+                self.scopes[row] = Scope(scope.dataset, sample.release, source_id=sample.source_id)
+                self.samples[row] = sample
+                self.row_kind[row] = "sample"
+                self.sample_rows[sample] = row
         if row:
             self.tree.selection_set(row)
             self.tree.focus(row)
@@ -547,6 +941,8 @@ class _CurationWindow:
         column = self.tree.identify_column(event.x)
         if not row or column != "#1":
             return
+        if row not in self.scopes:
+            return "break"
         self.tree.selection_set(row)
         self.tree.focus(row)
         scope = self.scopes[row]
@@ -570,6 +966,8 @@ class _CurationWindow:
         row = self.tree.identify_row(event.y)
         if not row or self.tree.identify_column(event.x) != "#1":
             return
+        if row not in self.scopes:
+            return "break"
         try:
             update_rule(self.project, self.scopes[row], None, protected_roots=self.protected_roots)
             self.rules = read_rules(self.project)
@@ -594,16 +992,17 @@ class _CurationWindow:
         self.notice.configure(text=f"Uncurated samples will {policy} by default")
 
 
-def show_curation(dataset, samples, project, rules, default_include, protected_roots, *, open_sample):
-    """Run a desktop session over one published dataset and one project."""
+def show_curation(datasets, project, rules, default_include, protected_roots, *, open_sample):
+    """Run a desktop session over all published datasets and one project."""
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         raise ValueError(f"Graphical curation needs a desktop display ({exc})") from exc
     try:
-        window = _CurationWindow(root, dataset, samples, project, rules, default_include, protected_roots, open_sample)
+        window = _CurationWindow(root, datasets, project, rules, default_include, protected_roots, open_sample)
         root.protocol("WM_DELETE_WINDOW", root.quit)
         root.mainloop()
     finally:
-        window.gallery_executor.shutdown(wait=False, cancel_futures=True)
+        if "window" in locals():
+            window.close()
         root.destroy()

@@ -1,19 +1,18 @@
 from contextlib import redirect_stderr, redirect_stdout
 from importlib.util import find_spec
 from io import StringIO
-import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from zipfile import ZipFile
 
 import numpy as np
 
 from ds_utils.hypersim import _standardize, main
 from ds_utils.preview import read_preview_arrays
+from ds_utils.sample_io import open_sample, read_metadata
 from ds_utils.storage import _mount_for_fd, _open_directory, _read_mounts
 
 
@@ -32,7 +31,7 @@ class HypersimGeometryTest(unittest.TestCase):
         return _standardize(
             self.color, self.world, self.depth, self.entities,
             self.orientation, self.center, 0.5,
-        )
+        )[0]
 
     def test_pose_axes_and_range(self):
         sample = self.convert()
@@ -53,17 +52,75 @@ class HypersimGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot establish a ray"):
             self.convert()
 
-    def test_rejects_unrendered_pixels_without_calibration(self):
+    def test_rejects_inference_from_too_few_rendered_pixels(self):
         self.entities[0, 2] = -1
-        with self.assertRaisesRegex(ValueError, "Unrendered pixels require calibrated rays"):
+        with self.assertRaisesRegex(ValueError, "Not enough rendered pixels"):
             self.convert()
+
+    def test_infers_projective_rays_for_unrendered_pixels(self):
+        height, width = 6, 8
+        row, col = np.indices((height, width))
+        uv = np.stack((
+            2 * (col + 0.5) / width - 1,
+            1 - 2 * (row + 0.5) / height,
+            np.ones((height, width)),
+        ), axis=-1)
+        matrix = np.array([[2, .2, .1], [.1, 1.5, -.05], [.02, -.03, 1]])
+        rays = uv @ matrix.T
+        rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+        range_m = np.full((height, width), 2.5, dtype=np.float32)
+        geometry_valid = np.ones((height, width), dtype=bool)
+        geometry_valid[0, 0] = False
+        geometry_valid[4, 5] = False
+        range_m[~geometry_valid] = np.nan
+        source_world = rays * range_m[..., None]
+        source_world *= (1, -1, -1)
+        entities = geometry_valid.astype(np.int32)
+        entities[~geometry_valid] = -1
+        color = np.full((height, width, 3), .5)
+
+        sample, fit = _standardize(
+            color, source_world, range_m, entities, np.eye(3), np.zeros(3), 1,
+        )
+
+        np.testing.assert_array_equal(sample["geometry_valid"], geometry_valid)
+        np.testing.assert_allclose(sample["rays"], rays, atol=1e-6)
+        self.assertEqual(fit["method"], "projective fit to camera-space directions from rendered world positions")
+        self.assertGreater(fit["validation_pixels"], 0)
+        self.assertLessEqual(fit["all_rendered_max_vector_error"], fit["acceptance_limit"])
+        self.assertTrue(np.isnan(sample["range_m"][~geometry_valid]).all())
+
+    def test_rejects_nonprojective_inferred_ray_map(self):
+        height, width = 6, 8
+        row, col = np.indices((height, width))
+        uv = np.stack((
+            2 * (col + 0.5) / width - 1,
+            1 - 2 * (row + 0.5) / height,
+            np.ones((height, width)),
+        ), axis=-1)
+        rays = uv + np.array([0, 0, 1])
+        rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+        range_m = np.full((height, width), 2.5, dtype=np.float32)
+        rendered = np.ones((height, width), dtype=bool)
+        rendered[0, 0] = False
+        range_m[~rendered] = np.nan
+        world = rays * range_m[..., None]
+        world *= (1, -1, -1)
+        world[1, 2, 0] += 1
+        entities = rendered.astype(np.int32)
+        entities[~rendered] = -1
+        with self.assertRaisesRegex(ValueError, "disagrees with rendered directions"):
+            _standardize(
+                np.full((height, width, 3), .5), world, range_m, entities,
+                np.eye(3), np.zeros(3), 1,
+            )
 
     def test_calibration_fills_directions_without_filling_depth(self):
         # For a 1 × 3 grid the horizontal centers are -2/3, 0, 2/3.
         # This shifted matrix gives framework vectors (-1, 1, 2),
         # (1, 1, 2), (3, 1, 2), before normalization.
         matrix = np.array([[3, 0, 1], [0, 1, -1], [0, 0, -2]])
-        sample = _standardize(
+        sample, _ = _standardize(
             self.color, np.array([[[-1, 1, 2], [np.nan] * 3, [3, 1, 2]]]),
             np.array([[np.sqrt(6), 99, np.sqrt(14)]]), np.array([[1, -1, 2]]),
             np.diag([1, -1, -1]), np.zeros(3), 1, matrix,
@@ -170,19 +227,19 @@ class HypersimBatchTest(unittest.TestCase):
         self.assertNotIn("frame.0000", stdout)
         self.assertIn("ai_001_001/cam_00/0001", stderr)
         self.assertIn("frame.0001.depth_meters.hdf5", stderr)
-        (earlier,) = self.std.glob("*.zip")
+        (earlier,) = self.std.rglob("*.npz")
         before = earlier.stat()
 
         self.write_frame(1)
         self.run_cli("2", "1", "0", *self.publish)
         after = earlier.stat()
         self.assertEqual((before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns))
-        archives = sorted(self.std.iterdir())
+        archives = sorted(self.std.rglob("*.npz"))
         self.assertEqual(len(archives), 3)
         frames = []
         for path in archives:
-            with ZipFile(path) as archive:
-                metadata = json.loads(archive.read("metadata.json"))
+            with open_sample(path) as archive:
+                metadata = read_metadata(archive)
             self.assertEqual(metadata["hierarchy"], ["ai_001_001", "cam_00"])
             self.assertEqual(metadata["source_path"], metadata["source_id"])
             frame = int(Path(metadata["source_id"]).name.split(".")[1])

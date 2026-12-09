@@ -31,16 +31,23 @@ times `meters_per_asset_unit` within 0.2% plus 1 mm. The native grid is preserve
 without cropping, resizing or image flips. The adapter uses the authors'
 90th-percentile HDR tone mapping. [Source conventions](https://github.com/apple-aiml-research/ml-hypersim#coordinate-conventions) · [Tone mapping](https://github.com/apple-aiml-research/ml-hypersim/blob/main/code/python/tools/scene_generate_images_tonemap.py)
 
-The adapter reads a direction from each rendered world point. For frames
-with unrendered pixels (entity ID -1), supply the authors' per-scene camera
-parameter CSV with `--camera-parameters`. The adapter maps half-pixel centers
-in normalized image coordinates through the full `M_cam_from_uv` matrix
-and converts to framework axes. It checks grid size, scene scale and unit
-direction agreement with rendered positions (L2 difference at most 0.002).
-It then uses calibrated directions at unrendered pixels and records the
-matrix in preprocessing metadata. Geometry validity remains false there
-and range is NaN. Frames with no rendered geometry fail the direction
-agreement check. No sensor observation mask is assigned to synthetic surfaces.
+The adapter reads a direction from each rendered world point. If the authors'
+per-scene camera parameter CSV is supplied with `--camera-parameters`, the
+adapter maps half-pixel centers in normalized image coordinates through the
+full `M_cam_from_uv` matrix and converts to framework axes. It checks grid size,
+scene scale and unit-direction agreement with rendered positions (L2
+difference at most 0.002), then uses those calibrated directions at unrendered
+pixels.
+
+When that optional table is absent, the adapter can infer the same projective
+central ray map from rendered world-position directions and the released camera
+pose. It fits on at most 20,000 deterministic training pixels and checks the
+map on a spatially distributed 20% holdout. Every rendered direction must
+agree within the same 0.002 L2 limit; otherwise the frame is rejected. The fit
+matrix, training and validation counts, and measured residuals are recorded in
+sample metadata. In either path, geometry validity remains false at unrendered
+pixels and range is NaN. No sensor observation mask is assigned to synthetic
+surfaces.
 [Per-scene camera parameters](https://github.com/apple-aiml-research/ml-hypersim/tree/main/contrib/mikeroberts3000)
 
 ## Local validation
@@ -81,3 +88,66 @@ world positions and scene scale. Both previews rendered with Agg. The saved
 frame 1 also opened through the sample browser in TkAgg and supported linked
 pixel inspection and cloud rotation. These publication checks cover one
 scene and camera.
+
+On 2026-12-01, the full available `ai_001_001/cam_00` frame sequence was
+audited and 97 frames were published. Every saved metadata record and array
+matched a fresh source conversion exactly. Each frame has 786,432 valid
+pixels. Frames 36 and 61 lack a released `depth_meters` file. Frame 39 was
+excluded because its published range and scaled camera-relative world
+positions differ by up to 2.065 mm (1.94% relative), exceeding the adapter's
+existing tolerance. The catalog now covers one scene and camera only.
+
+On 2026-12-01, the inferred-ray path was checked on real frames against the
+authors' calibration table, independently fetched from its official GitHub
+repository for this audit. For `ai_001_002/cam_00/frame.0009`, 786,431 of
+786,432 pixels were rendered; inferred rays differed from the author matrix by
+at most 0.00103 in unit-vector L2 distance, and the held-out fit residual was
+0.00101. For `ai_001_003/cam_00/frame.0036`, 749,129 pixels were rendered;
+the corresponding maxima were 0.000648 and 0.000704. Both are below the
+0.002 gate. A negative case, `ai_001_005/cam_01/frame.0024`, had 0.00367
+maximum disagreement with both the inferred map and the official matrix, so
+the existing gate correctly continues to reject it. These checks cover three
+frames and do not prove all cameras or frames meet the projective model.
+
+## Supported-sample scope
+
+The supported cohort currently contains 99 identities: every discovered
+`ai_001_001/cam_00` frame except 36, 39 and 61, plus
+`ai_001_002/cam_00/frame.0009` and `ai_001_003/cam_00/frame.0036`. Frames 36
+and 61 lack the released metric depth, frame 39 fails the documented
+world-position consistency gate, and the two additional frames passed the
+independent ray-map comparison above. Other standardized Hypersim frames are
+reported as unverified. This sample-level scope does not constitute a human
+completion validation of the dataset.
+
+## Full-release processing evidence (2026-12-03)
+
+The current standardizer scanned all 73,403 discovered color-frame candidates.
+The shared catalog reports 99 supported samples, 61,448 unverified successful
+conversions, 11,756 unsupported conversions and 100 failed HDF5 reads. The
+unsupported records group into 5,730 inferred ray-map disagreements, 5,159
+published-range/world-position disagreements, 435 frames with rendered
+positions that cannot define rays, 366 HDR/entity-ID violations, 65 invalid
+camera pose or scene-scale records and one other conversion error. The 100
+read failures report an HDF5 signature error. These are sample counts, not
+unique scenes; multiple frames from one scene/camera can fail for different
+reasons. The output inventory is fully accounted for, but the release is not
+fully processed or nominated for maintainer completion validation.
+
+A read-only comparison illustrates why range and world-position consistency
+is checked per frame. In `ai_016_009/cam_02`, frame 0 had 786,432 rendered
+pixels; 73.1% met the current `rtol=0.002, atol=0.001 m` range gate, and the
+maximum relative discrepancy was 2.085%. Frame 49 from the same camera had
+all 786,432 pixels within that gate, with a maximum relative discrepancy of
+0.207%. The implementation's thresholds remain unchanged; frames that fail
+the gate stay unsupported until authoritative evidence resolves which source
+quantity is inconsistent.
+
+A ray-map failure was inspected in `ai_026_009/cam_00/frame.0000`. Of
+785,412 rendered pixels, the current inferred projective map had median unit
+ray L2 error 0.598, 95th-percentile error 1.945 and maximum error 2.000,
+compared with the 0.002 limit. Interpreting the stored pose matrix with the
+opposite transpose did not improve the fit. Neither documented candidate path
+for the optional per-scene camera-parameter CSV exists in this local raw copy.
+This does not establish whether the frame's ray field is non-projective or its
+world positions or pose are inconsistent; the frame remains unsupported.

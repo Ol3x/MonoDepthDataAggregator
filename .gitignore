@@ -5,3 +5,5 @@ __pycache__/
 .env
 
 /config_local.py
+/projects/curation.json
+**/.curation-index/

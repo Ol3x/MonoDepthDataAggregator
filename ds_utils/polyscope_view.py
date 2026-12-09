@@ -2,6 +2,8 @@
 
 import argparse
 
+import numpy as np
+
 from .preview import read_preview_arrays
 
 
@@ -15,6 +17,23 @@ def show_polyscope(archive_path):
     distances = arrays["range_m"][valid]
     points = arrays["rays"][valid] * distances[:, None]
     colors = arrays["rgb"][valid]
+    rays = arrays["rays"]
+
+    # Put the camera frame in front of the valid scene at a sample-scaled
+    # distance. Intersect each border ray with a plane perpendicular to the
+    # center ray; this works for general central cameras, including rays with
+    # nonpositive Z components.
+    frame_z = max(float(np.percentile(distances, 10)) * 0.25, 0.1)
+    center_ray = rays[rays.shape[0] // 2, rays.shape[1] // 2].astype(np.float64)
+    center_ray /= np.linalg.norm(center_ray)
+    plane_point = center_ray * frame_z
+    border = np.stack((rays[0, 0], rays[0, -1], rays[-1, -1], rays[-1, 0])).astype(np.float64)
+    denominators = border @ center_ray
+    if np.any(np.abs(denominators) < 1e-8):
+        raise ValueError("Image border rays do not form a finite camera frame")
+    frame_points = border * (frame_z / denominators)[:, None]
+    camera_vertices = np.concatenate((np.zeros((1, 3)), frame_points), axis=0)
+    camera_faces = np.asarray(((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 1)), dtype=np.int32)
     import json
     import subprocess
 
@@ -56,6 +75,11 @@ print(json.dumps(monitors))
     cloud = ps.register_point_cloud("Camera points", points)
     cloud.add_color_quantity("RGB", colors, enabled=True)
     cloud.set_radius(0.002, relative=True)
+    ps.register_surface_mesh(
+        "Camera origin and frame", camera_vertices, camera_faces,
+        enabled=True, color=np.asarray((229, 174, 21), dtype=np.float64) / 255.0,
+        edge_width=1.0, transparency=0.75,
+    )
     ps.set_ground_plane_mode("none")
     ps.set_up_dir("neg_y_up")
     ps.set_front_dir("z_front")
@@ -64,6 +88,10 @@ print(json.dumps(monitors))
     distance = max(float(points[:, 2].max() - points[:, 2].min()), 1.0) * 1.5
     camera = (target[0], target[1], target[2] - distance)
     ps.look_at_dir(camera, target, (0.0, -1.0, 0.0))
+    view = json.loads(ps.get_view_as_json())
+    view["nearClip"] = 0.00001
+    view["farClip"] = 10000.0
+    ps.set_view_from_json(json.dumps(view))
     ps.show()
 
 

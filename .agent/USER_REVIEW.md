@@ -1,5 +1,121 @@
 # Human Evaluation and Feedback
 
+## NYU Depth V2 labeled integration — 2026-12-01
+
+Added a resumable adapter and published all 1,449 labeled frames to the
+configured NYU standardized-data directory. The adapter uses unfilled
+`rawDepths`, accounts for the RGB/depth camera baseline, excludes values at
+the source's 10 m clamp, and preserves both the raw filename hierarchy and
+the separate HDF5 scene label. A full-release geometric correspondence audit
+and exact archive-to-source readback are recorded in [the dataset note](../docs/datasets/nyu-depth-v2.md).
+
+Optional local review:
+
+```bash
+micromamba run -n monodepth-data-aggregator python -m ds_utils.browse NYU-Depth-V2
+```
+
+The named scene in `scenes` differs from the original RGB filename's parent
+for 250 frames. No scene/split mapping is inferred. Absolute sensor accuracy,
+license terms and the official split mapping remain unresolved.
+
+Feedback:
+
+## DIODE field of view — 2026-12-01
+
+The earlier question about the intrinsics note now has a public reference. The local file matches the authors’ devkit byte for byte. Its acquisition history and applicability to the extracted crops remain unknown. The diagnostic accepts horizontal and vertical angles directly. On two new validation scans, the narrower angles from devkit issue #20 gave median errors near half a pixel. Metric conversion remains gated.
+
+Optional replay from the checkout with the configured DIODE extraction, already verified:
+
+```bash
+export XDG_CACHE_HOME=/tmp/mdda-session-cache OPENBLAS_NUM_THREADS=1
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors"
+val="$raw/val/val/indoors/scene_00020/scan_00184/00020_00184_indoors"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py \
+  "${train}_100_000.png" "${train}_120_000.png" fit-3d --fov-deg 42.3 32.4 \
+  --test-pair "${val}_050_000.png" "${val}_070_000.png"
+```
+
+Expect 22/22 transfer matches within two pixels and a median error of 0.52 px. The [full comparison](../docs/datasets/diode.md#checking-the-published-fields-of-view) includes the broader angles, outdoor scan, provenance and limitations. The existing RDR2 device question and configuration instructions still apply.
+
+Feedback:
+
+## DIODE matched depth — 2026-12-01
+
+The read-only overlap tool now compares range and axial depth using source-valid RGB correspondences. All three sampled scans favored axial depth. Absolute units and release calibration remain unresolved. The earlier request for the origin of the intrinsics note remains open. [Measurement details](../docs/datasets/diode.md#testing-axial-depth-against-range-at-matched-corners)
+
+Optional replay from the checkout with the configured local extraction, already exercised:
+
+```bash
+export XDG_CACHE_HOME=/tmp/mdda-session-cache OPENBLAS_NUM_THREADS=1
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors"
+val="$raw/val/val/outdoor/scene_00022/scan_00193/00022_00193_outdoor"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py \
+  "${train}_100_000.png" "${train}_120_000.png" fit-3d --fx 1332 --fy 1332 \
+  --test-pair "${val}_000_000.png" "${val}_020_000.png" --compare-depth
+```
+
+Expect 102 registered, depth-valid matches and 62 with enough predicted axial change to compare. The median fractional discrepancies are 0.05280 for range and 0.00105 for axial depth. RDR2's configured raw directory remains absent, and the earlier device and acquisition instructions still apply.
+
+Feedback:
+
+## DIODE coupled rotation — 2026-11-30
+
+The RGB overlap diagnostic can fit a three-axis rotation on one scan and apply it unchanged to another. At fixed fx=fy=1332, three transfer scans had median pixel errors between 0.43 and 0.53. The [dataset notes](../docs/datasets/diode.md#transferring-a-coupled-rotation-across-scans) give the sample IDs and limits. Depth quantity and metric scale remain open.
+
+Optional replay from the checkout with the configured extraction (already verified):
+
+```bash
+export XDG_CACHE_HOME=/tmp/mdda-session-cache
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors"
+val="$raw/val/val/outdoor/scene_00022/scan_00193/00022_00193_outdoor"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "${train}_100_000.png" "${train}_120_000.png" fit-3d --fx 1332 --fy 1332 --test-pair "${val}_000_000.png" "${val}_020_000.png"
+```
+
+Expect a source-to-target rotation matrix, 27/31 training matches and 107/109 transfer matches within two pixels. The earlier request for the local intrinsics note's origin remains open.
+
+Feedback:
+
+## DIODE rotation fit — 2026-11-30
+
+The overlap tool can estimate the active focal length and pitch or yaw directly from two RGB crops. On a separate outdoor scan the indoor pitch estimate predicted 87/89 matched corners within two pixels. The indoor yaw estimate predicted 2/109. Calibration, depth interpretation and metric scale remain open.
+
+Optional reproduction from the repository root with the configured DIODE extraction:
+
+```bash
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+train="$raw/train/train/indoors/scene_00000/scan_00000/00000_00000_indoors_100"
+val="$raw/val/val/outdoor/scene_00022/scan_00193/00022_00193_outdoor_000"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "${train}_000.png" "${train}_020.png" pitch --fit-rotation
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "${val}_000.png" "${val}_020.png" pitch 19.842612 --fy 1332 --rgb-matches
+```
+
+Expect 1332 px and 19.842612° on the indoor pair, then a 0.37 px median error on the outdoor pair. Both commands were exercised locally. The earlier request for the origin of the local intrinsics note remains open.
+
+Feedback:
+
+## DIODE independent RGB correspondences — 2026-11-30
+
+The overlap diagnostic now scores a camera hypothesis against corners matched directly between two RGB crops. Both tested hypotheses missed the matched corners on the six pairs listed in the [DIODE measurements](../docs/datasets/diode.md#independent-rgb-correspondence-check). DIODE calibration and the origin of the local intrinsics note remain open.
+
+Optional reproduction from the repository root with the configured DIODE train extraction:
+
+```bash
+raw=$(micromamba run -n monodepth-data-aggregator python -c 'from config import dataset_paths; print(dataset_paths["DIODE"]["raw"])')
+scan="$raw/train/train/indoors/scene_00000/scan_00000"
+a="$scan/00000_00000_indoors_100_000.png"
+b="$scan/00000_00000_indoors_100_020.png"
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "$a" "$b" pitch 20 --rgb-matches
+micromamba run -n monodepth-data-aggregator python tools/check_diode_overlap.py "$a" "$b" pitch 20 --rgb-matches --fx 1241.534 --fy 1297.884
+```
+
+Expect 17 matches in both runs, with median errors of 137.88 and 8.28 pixels. Both report 0/17 within two pixels. These commands were verified locally.
+
+Feedback:
+
 ## Source distribution verification — 2026-11-30
 
 Run `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -p test_packaging.py -v`. Expect an offline build, temporary wheel installation and passing import checks.
@@ -472,7 +588,7 @@ Write answers, bug reports, observations and feature requests here.
 
 - **RDR2.** The configured `raw`, `std` and `std_viz` directories were absent, and their nearest existing ancestors were on the root filesystem. The intended dataset volume could not be confirmed. If the data is already acquired, reconnect and mount its intended device using your normal procedure. Then run `python -c 'from config import dataset_paths; print(dataset_paths["rdr2"]["raw"].is_dir())'` from the repository root. A readable raw directory should produce `True`. If the device is mounted and this still returns `False`, compare the directory with the `raw` entry in `config_local.py`. A verified release is needed before providing acquisition instructions.
 - **structured3D and irs.** No entries in `config_local.py`. If already acquired, add `raw`, `std` and `std_viz` absolute paths using `config_local.example.py` as a guide. Point `raw` to the existing dataset root.
-- **Other configured datasets.** The latest 2026-11-30 check found readable raw directories and existing `std` and `std_viz` directories for Hypersim, WMGStereo, iBims-1, NYU-Depth-V2, HAMMER and DIODE. Hypersim's configured output contains frames 0–2 from `ai_001_001/cam_00`.
+- **Other configured datasets.** After the user's std wipe, only the 100-sample iBims-1 catalog has been republished. Hypersim, WMGStereo and NYU std roots are absent. Run `python -m standardize` to resume supported adapters. HAMMER and DIODE lack validated adapters; RDR2 raw is absent. See `.agent/PROGRESS.md` for current status.
 
 ## Resolved feedback
 

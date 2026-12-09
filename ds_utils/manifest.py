@@ -8,13 +8,14 @@ import os
 from pathlib import Path
 import re
 import stat
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 
 import numpy as np
 
-from .sample import validate_sample_arrays
+from .sample_io import read_metadata, read_arrays
 from .browse import _read_identity, published_samples
 from .selection import is_selected, parse_project, project_document, read_project
+from .sharding import find_sample_path
 from .writer import _archive_name, _nonempty_text
 
 
@@ -32,7 +33,8 @@ def _checked_archive(path, dataset, release, source_id, hierarchy=None):
         digest = sha256()
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
-        with ZipFile(stream) as archive:
+        stream.seek(0)
+        with np.load(stream, allow_pickle=False) as archive:
             sample = _read_identity(archive, path, dataset)
             if (sample.release, sample.source_id) != (release, source_id) or (
                 hierarchy is not None and sample.hierarchy != hierarchy
@@ -107,7 +109,7 @@ def _manifest_entries(document, roots):
         root = roots.get(identity[0])
         if root is None:
             raise ValueError(f"dataset is unavailable in local configuration: {identity[0]}")
-        path = root / _archive_name(*identity)
+        path = find_sample_path(root, _archive_name(*identity))
         yield entry, identity, path
 
 
@@ -120,24 +122,12 @@ def verify_manifest(document, roots):
 
 def iter_samples(document, roots):
     """Yield (metadata, arrays) in frozen manifest order, checking each before use."""
-    required = {"rgb", "range_m", "rays", "geometry_valid"}
-    optional = {"source_observed", "depth_filled"}
     for entry, identity, path in _manifest_entries(document, roots):
         with _checked_archive(path, *identity) as (archive, checksum):
             if checksum != entry["sha256"]:
                 raise ValueError(f"archive checksum changed for source {identity[2]!r}: {path}")
-            members = archive.namelist()
-            fields = {name.removesuffix(".npy") for name in members if name.endswith(".npy")}
-            expected = {"metadata.json"} | {field + ".npy" for field in fields}
-            if (not required <= fields <= required | optional or set(members) != expected
-                    or len(members) != len(expected)):
-                raise ValueError(f"unexpected, missing or duplicate sample fields: {path}")
-            metadata = json.loads(archive.read("metadata.json"))
-            arrays = {}
-            for field in sorted(fields):
-                with archive.open(field + ".npy") as member:
-                    arrays[field] = np.lib.format.read_array(member, allow_pickle=False)
-            validate_sample_arrays(**arrays)
+            metadata = read_metadata(archive)
+            arrays = read_arrays(archive)
         yield metadata, arrays
 
 

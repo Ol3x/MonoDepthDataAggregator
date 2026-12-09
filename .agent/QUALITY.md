@@ -1,5 +1,222 @@
 # Quality and verification ledger
 
+## Large-catalog curation startup — 2026-12-01
+
+- Against the configured data roots, launched the real Tk curation window with
+  a cold project-side index. First Tk update took 406 ms; background metadata
+  indexing completed in 7.4 s for 7,637 readable archives. One Hypersim
+  identity row pointed to a missing NPZ and was retained as an index error.
+- Built a temporary synthetic SQLite catalog with 20,000,000 sample rows
+  (7.4 GiB). Release, hierarchy and three-sample keyset-page queries took
+  0.20 ms, 0.17 ms and 0.17 ms respectively; the Tk window reached its first
+  update in 213 ms. This measures catalog query/startup cost only and does not
+  count as real-data support or validate the NPZ backfill path at that scale.
+- `env MPLCONFIGDIR=/tmp/mdda-mpl-config MDDA_TEST_DESKTOP=1
+  .../bin/python -m unittest discover -s tests -v` passed all 114 tests,
+  including both desktop GUI tests and package construction. The local
+  environment Python was invoked directly because Micromamba's lock path was
+  unavailable. `git diff --check` and `compileall` also passed.
+- Supported-sample and fully processed dataset counts did not change. The
+  configured catalogs are backed by the local project cache; new standardized
+  samples write their hierarchy index into the already-verified sample catalog.
+
+## Hypersim inferred central ray map — 2026-12-01
+
+- Added a fail-closed fallback for frames with unrendered pixels and no local
+  author calibration CSV. It fits a 3×3 projective central ray map to at most
+  20,000 rendered world-position directions, reserves a deterministic 20%
+  spatial holdout, and requires every rendered direction to agree within the
+  existing 0.002 vector-distance threshold. The fitted matrix, pixel counts
+  and measured residuals are stored in that sample's preprocessing metadata.
+- The authors' calibration CSV was read from the official
+  [Hypersim repository](https://github.com/apple-aiml-research/ml-hypersim/blob/main/contrib/mikeroberts3000/metadata_camera_parameters.csv)
+  into `/tmp` for an independent comparison; no raw files changed. The
+  temporary comparison file's SHA-256 was
+  `0b40e0884ba2458e7bdcdbb27de46a4ec6eacbfbbb4ef0d70188d78098cebdc9`.
+  Fresh adapter conversions of `ai_001_002/cam_00/frame.0009` and
+  `ai_001_003/cam_00/frame.0036` used the inferred path. Maximum ray-map
+  differences from the authors' matrix were 0.00103 and 0.000648, while
+  held-out fit residuals were 0.00101 and 0.000704. Their valid masks and NaN
+  ranges were preserved.
+- Negative comparison: `ai_001_005/cam_01/frame.0024` has 0.00367 maximum
+  disagreement with the official matrix and 0.00360 with the inferred map;
+  both exceed the same threshold, so this frame remains rejected.
+- The combined focused run `python -m unittest tests.test_hypersim
+  tests.test_standardize tests.test_packaging -q` passed all 13 tests,
+  including recovery of a synthetic central projective map and rejection of
+  too few observations and a non-projective direction field.
+- The active standardization replay published inferred-ray archives for
+  `ai_001_002/cam_00/frame.0009` and `ai_001_003/cam_00/frame.0036`. Reopened
+  both through the canonical reader; every array and provenance field matched
+  fresh raw conversions exactly.
+- Rendered the first archive through the standard RGB, Euclidean-range and
+  full-resolution point-cloud preview. Visual inspection showed a coherent
+  room layout and 786,431 cloud points, with the single unrendered pixel kept
+  invalid.
+- The full standardizer was resumed. The Hypersim catalog reached 6,088
+  samples while the stopped pass had traversed 6,500 of 73,403 candidates;
+  this includes 4,137 additional archives beyond the prior interrupted pass.
+  This is partial processing and does not count as a completed dataset. The
+  1,449-frame NYU release and 100-frame iBims-1 core remain complete.
+- Following the user's request to stop, the active standardizer was
+  interrupted cleanly after its current progress poll. Atomic publication and
+  catalog identity make the next `python -m standardize` run resumable.
+- Added periodic `successful`, `failed`, and `remaining` counts to batch
+  progress output. Two focused tests verify the count arithmetic and bounded
+  failure examples. The source-distribution test initially exposed a missing
+  `docs/development/README-legacy-workflows.md`; added the development-doc
+  manifest entry, after which `tests.test_packaging` passed.
+
+## Fresh standardization replay — 2026-12-01
+
+- The standard `python -m standardize` pipeline confirmed the 100-sample
+  iBims-1 core catalog and freshly published all 1,449 configured NYU labeled
+  frames from raw data.
+- Reopened all 1,449 NYU archives and freshly regenerated each source frame.
+  Every archive's arrays, identity and provenance metadata matched exactly;
+  zero failures. This verifies the new publication run against raw data, not
+  only the earlier catalog.
+- Hypersim replay is ongoing and partial. At the latest inventory it contained
+  509 samples of 73,403 candidate color frames. Frame failures explicitly
+  include missing calibrated rays when unrendered pixels lack the optional
+  camera-parameter CSV and source range/world-position disagreement. No
+  tolerance was relaxed. WMGStereo had not yet been reached. These partial
+  catalogs do not count as fully processed datasets.
+
+## WMGStereo representative integration — 2026-12-01
+
+- Inspected all three local categories and published 100 deterministically
+  selected frames from each (300 samples total). Each stored 720 × 1280
+  archive was generated through the canonical writer; the identity catalog
+  found all 300 with no metadata errors. The saved geometry masks contain
+  266,678,308 valid pixels, and the archives occupy 8,018,708,995 bytes.
+- A repeat publication freshly reconverted each selected raw frame and
+  byte-compared its full archive with the saved archive. All 300 matched, so
+  retry behavior is both deterministic and source-backed. No source files
+  changed.
+- Independently reprojected 240,000 sampled valid disparity pixels across the
+  three categories from camera 0 through the published camera-to-world poses
+  into camera 1. The 99th-percentile horizontal residual was below 0.00046 px
+  per category; maximum vertical residual was below 0.00053 px. This validates
+  the sampled geometry and scale, not every released frame or renderer
+  accuracy. Two Indoor baseline values are below the paper's nominal 0.04 m
+  lower interval but supported by their local camera calibration and
+  reprojection. Minor Nature off-axis translation is also within the measured
+  reprojection residuals; details and commands are in the dataset note.
+- Four focused synthetic regressions passed. The local release has 163,396
+  RGB frames; this milestone standardizes a representative subset and leaves
+  the remaining frames for incremental conversion.
+
+## Hypersim sequence expansion — 2026-12-01
+
+- Published 97 frames from `ai_001_001/cam_00` to the configured Hypersim
+  catalog after confirming the destination was on the intended read-write
+  `/dev/sda1` mount, with the expected filesystem root and ample free space.
+  Each frame has 786,432 valid pixels (76,283,904 total).
+- Reopened all 97 ZIP archives, checked archive integrity, and compared the
+  stored metadata and all four arrays exactly against fresh conversions from
+  the configured raw release. Every comparison matched.
+- Frames 36 and 61 have no matching released `depth_meters` geometry file.
+  Frame 39 has a maximum 2.065 mm discrepancy between released range and the
+  scaled camera-relative world-position norm (1.94% relative); the existing
+  adapter tolerance correctly prevented publication. No tolerance was relaxed.
+- No raw files changed. This extends real publication to one scene and camera;
+  it does not characterize the full Hypersim release.
+
+## HAMMER local subset audit — 2026-12-01
+
+- The local `.index.txt` contains 775 unique MoGe-format sample directories
+  across seven training scenes. Every indexed directory has RGB, 16-bit
+  logarithmic depth and normalized intrinsics; all use one intrinsics matrix,
+  a 1856 × 832 grid and PNG `unit=1` metadata.
+- The authors' paper and release page establish rendered ground-truth depth
+  and metric evaluation for HAMMER. The local subset does not retain source
+  pose/extrinsics or a recorded preprocessing trace. MoGe documents `unit` as
+  a scale factor, not a declaration that values are meters. The legacy
+  formatter's Z-depth assumption remains unverified.
+- No adapter or standardized HAMMER samples were produced. See
+  [the dataset note](../docs/datasets/hammer.md) for what evidence would close
+  the gate.
+
+## NYU Depth V2 labeled integration — 2026-12-01
+
+- The calibrated inverse projection was audited over all 1,449 local labeled
+  frames. For every finite `rawDepths` value in `(0, 10)` (304,610,651
+  pixels), the nearest inferred depth-camera pixel center forward-projected
+  through the author calibration to the same rounded RGB pixel. Maximum
+  coordinate residual before rounding: 0.4514 px.
+- The read-only adapter check processed all 1,449 frames and reported exactly
+  304,610,651 geometry-valid pixels. Per-frame coverage averaged 68.43%, with
+  median 70.58%, minimum 14.89% and maximum 79.29%. Values equal to the
+  toolbox's 10 m clamp are excluded as censored.
+- Confirmed the configured standardized destination existed on `/dev/sda1`
+  (`/run/media/olx/gdrive22tb/datasets/std_mdda`, filesystem root
+  `/datasets/std_mdda`), was mounted read-write and had 11.09 TB available.
+  The NYU catalog was empty before writing. Published all 1,449 frames using
+  the mount-verified atomic writer; the archives occupy 13,357,443,225 bytes.
+- Reopened all 1,449 archives, validated every array, and compared arrays and
+  provenance metadata exactly against fresh conversions from the labeled
+  HDF5 file. All matched. Rendered a real 480 × 640 sample with the standard
+  preview, showing RGB, range and a 207,709-point cloud. A real sample also
+  passed frozen manifest reading and a project crop with a 50% coverage gate.
+- `micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -q`
+  passed all 100 tests; two interactive Tk tests were skipped because no
+  display was available. This includes packaging the new module. The first
+  suite run found missing `mdda.py` in the source archive; adding it to
+  `MANIFEST.in` fixed the packaging failure.
+- The labeled `scenes` field disagrees with the source filename parent for
+  250 frames (102 distinct name pairs). The adapter records both values and
+  uses the filename hierarchy. Absolute sensor accuracy, observation
+  semantics at every nonzero sample, license terms and official split mapping
+  remain unresolved.
+
+## iBims-1 archive-to-source audit — 2026-12-01
+
+- Reopened all 100 published iBims-1 archives through the standard browser
+  catalog and sample-array reader. Each archive passed canonical array
+  validation.
+- Independently regenerated each sample from its configured raw RGB, depth,
+  calibration and validity-mask files using `ds_utils.ibims.load_frame`.
+  Every stored array and all provenance/preprocessing metadata matched the
+  regenerated values exactly. This covers the full published core set, not a
+  sample or synthetic fixture.
+- Read-only check; no dataset files changed. The audit verifies adapter
+  repeatability and archive fidelity, but does not establish absolute sensor
+  accuracy or observed-versus-interpolated depth semantics (see the dataset
+  note).
+
+## DIODE field of view — 2026-12-01
+
+- All ten existing DIODE diagnostic tests passed before edits. The new synthetic test checks horizontal and vertical focal lengths against right-triangle geometry on the native rectangular grid and rejects out-of-domain or unrepresentable angles. CLI checks confirmed exit 2 for mixed focal/FOV inputs, zero horizontal FOV and attempted FOV use outside `fit-3d`.
+- Ran the [four read-only CLI comparisons](../docs/datasets/diode.md#checking-the-published-fields-of-view). An independent reviewer used scalar trigonometry and the pixel homography with the same fitted rotations and matches. The resulting broad/narrow medians were 5.832099/0.522077 px indoors and 6.193360/0.489372 px outdoors. Agreement tests projection and scoring on these pairs. Absolute metric scale and the pixel-center origin remain unverified.
+- `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 MDDA_TEST_DESKTOP=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -q` passed all 96 tests, including packaging and desktop checks, with zero skips in the persistent named environment.
+
+## DIODE matched depth — 2026-12-01
+
+- Seven existing diagnostic tests passed on the interrupted implementation. Added a 3–4–5 rotated-point oracle for both depth conventions, a fixture covering both masks, zero/nonfinite returns, reprojection cutoff and indistinguishable bearings, and a loader regression for a complex array previously accepted before a lossy float cast.
+- Ran the recovered CLI on all three [transfer pairs](../docs/datasets/diode.md#testing-axial-depth-against-range-at-matched-corners). An independent reviewer scored the outdoor validation pair with the pixel homography and a scalar focal-plane length ratio. It reproduced 62 comparisons and median errors of 0.05280135 and 0.00105476 for range and axial depth. The original indoor pitch comparison also reproduced its 17,580 pixels and fractional errors 0.03722 and 0.01550.
+- `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 MDDA_TEST_DESKTOP=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -q` passed all 95 tests, including packaging and both desktop tests, with zero skips. Used the existing persistent named environment.
+
+## DIODE coupled rotation — 2026-11-30
+
+- All five pre-existing DIODE tests passed before editing. The two added regressions recover a known compound rotation on asymmetric intrinsics with two false matches, verify those errors still count, and check rejection of repeated bearings and a nonfinite focal length. All seven passed in the named Micromamba environment.
+- Exercised the read-only CLI with three fixed focal-length hypotheses on the original horizontal pairs, then used the same 1332 px model on the first additional eligible pair in each of two more scans. All scores, IDs, assumptions and the replay command are in the [DIODE rotation measurements](../docs/datasets/diode.md#transferring-a-coupled-rotation-across-scans). The independent reviewer projected the original outdoor matches using the pixel homography K R K⁻¹, reproducing 0.527629 px median and 107/109 within two pixels. The fitted matrix had determinant 1 and maximum orthogonality residual 6.66e−16.
+- `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` ran 92 tests. 90 passed, including packaging, and two opt-in Tk desktop tests were skipped. This iteration changed the command-line diagnostic only.
+
+## DIODE rotation fit — 2026-11-30
+
+- Before editing, the three existing DIODE regression tests passed. The original indoor pitch depth comparison still returned 17,580 pixels, RGB MAE 13.97/255 and median discrepancies of 0.03722 (range) and 0.01550 (Z).
+- Exercised the real CLI for both axes on train/indoors and val/outdoor. Froze the indoor parameters for each transfer check. [Exact crop IDs, commands and error counts](../docs/datasets/diode.md#fitting-single-axis-rotations-from-rgb). An independent reviewer reproduced pitch transfer on val/outdoor and obtained 40/42 within two pixels on val/indoors. These results test matched RGB corners only.
+- Rotated synthetic 3D points with unequal focal lengths, projected them independently and injected two incorrect matches. The fit recovered both planted signed rotations. Independent review identified a symmetric-column fixture in which roundoff selected 260 px despite an exact focal/angle ambiguity. The regression now checks rejection when an endpoint is numerically indistinguishable from the best fit.
+- `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` ran 90 tests in the persistent environment. 88 passed, including packaging, and two opt-in Tk desktop tests were skipped. This change affects the command-line diagnostic only.
+
+## DIODE independent RGB correspondences — 2026-11-30
+
+- Reproduced the previous indoor train baseline before editing. The original CLI still returned 17,580 discriminating pixels and RGB MAE 13.97/255 with the local note, and 6,750 and 6.60/255 with 1.4× focal lengths.
+- Ran the RGB-only mode on the same pair with both candidate focal lengths. Rechecked match counts, rounded median errors and two-pixel agreement for all six documented pairs against the final implementation. See [method, source IDs, quantitative results and limitations](../docs/datasets/diode.md#independent-rgb-correspondence-check).
+- Independent review reproduced the indoor pitch result, identified a spurious match over 1,000 pixels away and pointed out that pure pitch cannot test horizontal focal length. Level yaw checks on the indoor and outdoor scans now cover that axis under the stated assumptions.
+- In the persistent named Micromamba environment, `XDG_CACHE_HOME=/tmp/mdda-session-cache MPLCONFIGDIR=/tmp/mdda-session-cache/mpl OPENBLAS_NUM_THREADS=1 micromamba run -n monodepth-data-aggregator python -m unittest discover -s tests -v` ran 88 tests. 86 passed, including packaging, exact recovery of a planted image translation, rejection of blank and repetitive crops, and asymmetric rotation and behind-camera checks. Two interactive Tk tests were skipped. A display probe reported an X authorization error and was stopped. No GUI code changed.
+
 ## Source distribution verification — 2026-11-30
 
 The expanded source-package fixture reproduced a missing tools/check_diode_overlap.py. After including it, the source archive built a wheel offline, installed into an empty target, and imported each packaged module from that target in isolated Python mode. Dependencies came from the existing dedicated environment. All 85 tests passed with desktop checks enabled.
@@ -259,9 +476,12 @@ Record observed evidence here. The first executed baseline is dated below.
 ## Dataset ledger
 | Dataset/release | Convention sources | Synthetic checks | Real-data scope | Known limitations | Status |
 |---|---|---|---|---|---|
-| NYU Depth V2 (labeled) | [Release, toolbox projection audit and local field evidence](../docs/datasets/nyu-depth-v2.md) | Generic scalar geometry only | Headers, one RGB read and 108 paired raw and filled locations from three frames | Exact labeled depth frame, pixel origin, split, crop alignment and conversion pending | Adapter unverified |
+| iBims-1 core raw | [Released format, evaluator and plane audit](../docs/datasets/ibims-1.md) | Generic array/schema checks | All 100 core images converted; all 244 released plane equations audited; one saved archive reopened and rendered | Absolute sensor accuracy and observation/interpolation semantics are unknown; plane annotations cover only part of each image | Real-data checked |
+| NYU Depth V2 (labeled) | [Release, toolbox projection audit and local field evidence](../docs/datasets/nyu-depth-v2.md) | Generic scalar geometry only | Calibrated projection correspondence across all 1,449 frames; every current archive reopened, array-validated and matched against fresh raw conversion | Absolute Kinect accuracy, sub-clamp observation semantics, official split mapping and license terms remain open | Real-data checked |
+| WMGStereo-150k | [Released calibration and independent reprojection](../docs/datasets/wmg-stereo.md) | Geometry and mask regressions | 300 deterministic samples across all three categories byte-matched fresh conversion; 240,000 sampled valid disparity pixels reprojected with subpixel residuals | Full release remains partial; renderer accuracy and all-frame geometry are not established | Real-data checked within the representative cohort |
 
-| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | Three frames published and checked. Two more frames checked in memory for lens shift and unrendered pixels | Publication exercised on one camera | Real-data checked within the documented scope |
+| Hypersim public image release | [Release and per-scene calibration](../docs/datasets/hypersim.md) | Analytic rotated pose and rejection cases | 97 frames published and archive-to-source checked; two additional scenes checked in memory for lens shift and unrendered pixels | Publication exercised on one scene and camera | Real-data checked within the documented scope |
+| HAMMER local MoGe subset | [Author sources and local-format audit](../docs/datasets/hammer.md) | Not applicable | 775 local entries inspected; no canonical arrays generated | Physical depth unit, depth quantity, calibration lineage and image processing unresolved | Conversion gated |
 
 Add rows only for actual adapters or explicitly planned integrations. Link to detailed dataset documentation in `docs/datasets/` once created.
 
@@ -360,3 +580,26 @@ Before marking a task complete, ensure requirements are satisfied, relevant test
 - Tried the real publication command using the confirmed mount identity.
   Storage preflight reported a read-only output mount. No dataset output
   was written. The Git metadata mount is also read-only.
+
+## 2026-12-01 iBims-1 core publication
+
+- Confirmed the configured raw core imagelist contains 100 images. Before
+  writing, inspected the configured `std` path with `findmnt` and `df`: it is
+  on `/dev/sda1`, filesystem root `/datasets/std_mdda`, mounted read-write
+  with 11 TiB available. The destination directory already existed.
+- Added `--all` and multi-stem processing to the iBims-1 adapter. It processes
+  source order, stops on the first failure and relies on the existing
+  deterministic, atomic writer for safe retry. Published all 100 images to
+  the configured iBims-1 `std` path. The resulting catalog has 100 ZIP
+  archives (851 MiB); the first archive already present was reused.
+- Opened all catalog metadata through the standard browser reader: 100 entries,
+  zero catalog errors. Reopened `corridor_01`, validated its spatial arrays,
+  and rendered the real RGB, range and full point cloud with Agg: 480 × 640,
+  306,965 valid points. The existing independent plane audit covered all 100
+  images and 244 equations (see the iBims-1 page).
+- Reproduce with `python -m ds_utils.ibims --all --check-only`, then supply
+  the independently inspected mount values as documented in
+  `docs/datasets/ibims-1.md`. No automated test suite was run in this session.
+- Limitations: plane annotations do not establish absolute sensor accuracy;
+  observed versus interpolated source depth remains unspecified. No dataset
+  acquisition or raw-data modification occurred.

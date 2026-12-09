@@ -49,6 +49,20 @@ def is_selected(rules, dataset, release, hierarchy, source_id, default_include=F
     return rules.get(Scope(dataset), default_include)
 
 
+def is_hierarchy_selected(rules, dataset, release, hierarchy, default_include=False):
+    """Resolve inherited hierarchy rules without treating a category as a sample."""
+    for depth in range(len(hierarchy), -1, -1):
+        prefix = hierarchy[:depth]
+        release_scope = Scope(dataset, release, prefix)
+        if release_scope in rules:
+            return rules[release_scope]
+        if depth:
+            dataset_scope = Scope(dataset, hierarchy=prefix)
+            if dataset_scope in rules:
+                return rules[dataset_scope]
+    return rules.get(Scope(dataset), default_include)
+
+
 def read_project(path, *, required=False):
     """Read rules and default policy from the same atomic project snapshot."""
     if not path.parent.is_dir():

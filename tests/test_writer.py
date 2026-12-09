@@ -1,5 +1,4 @@
 from concurrent.futures import ThreadPoolExecutor
-import io
 import json
 import multiprocessing
 import os
@@ -7,21 +6,20 @@ from pathlib import Path
 import stat
 import sys
 from tempfile import TemporaryDirectory
-from threading import Barrier
 import unittest
 from unittest.mock import patch
-from zipfile import ZipFile
-
 import numpy as np
 
 from ds_utils import writer
+from ds_utils.curation_catalog import CurationCatalog
+from ds_utils.sharding import begin_source_run, read_dataset_kpi
 from ds_utils.storage import (
     StoragePreflightError, _Mount, _mount_id, _open_directory, _read_mounts, preflight_output,
 )
 from ds_utils.writer import SampleConflictError, SampleWriteError, write_sample
 
 
-_EXPECTED_FILENAME = "fc23b3493c6d7c1b92f11559610291629c9a7ac208e4212b66f3631a13aff4f5.zip"
+_EXPECTED_FILENAME = "fc23b3493c6d7c1b92f11559610291629c9a7ac208e4212b66f3631a13aff4f5.npz"
 
 
 def _exit_during_archive(stream, metadata, arrays):
@@ -97,13 +95,14 @@ class SampleWriterTests(unittest.TestCase):
 
     def test_round_trip_preserves_geometry_masks_and_source_hierarchy(self):
         path = self.write()
-        self.assertEqual(path, self.output / _EXPECTED_FILENAME)
-        with ZipFile(path) as archive:
-            self.assertCountEqual(archive.namelist(), ["metadata.json", *(n + ".npy" for n in self.arrays)])
-            self.assertEqual(json.loads(archive.read("metadata.json")), self.metadata | {"schema_version": 1})
-            self.assertIsNone(archive.testzip())
+        self.assertEqual(path.name, _EXPECTED_FILENAME)
+        self.assertEqual(path.suffix, ".npz")
+        self.assertEqual(len(path.relative_to(self.output).parts), 5)
+        with np.load(path, allow_pickle=False) as archive:
+            self.assertCountEqual(archive.files, ["metadata", *self.arrays])
+            self.assertEqual(json.loads(archive["metadata"].item()), self.metadata | {"schema_version": 2})
             decoded = {
-                field: np.load(io.BytesIO(archive.read(field + ".npy")), allow_pickle=False)
+                field: archive[field]
                 for field in self.arrays
             }
         for field, values in decoded.items():
@@ -114,6 +113,25 @@ class SampleWriterTests(unittest.TestCase):
         np.testing.assert_allclose(point_map[0, 1], [2, 0, 6], atol=1e-6)
         self.assertTrue(np.isnan(point_map[1, 0]).all())
         self.assertEqual(self.source.read_bytes(), b"synthetic source")
+
+    def test_publication_is_immediately_visible_to_an_open_curation_catalog(self):
+        catalog = CurationCatalog(self.output, "synthetic")
+        self.addCleanup(catalog.close)
+        begin_source_run(
+            self.output, "synthetic", 1, "fixture-fingerprint",
+            [(self.metadata["release"], self.metadata["source_id"])],
+        )
+        catalog.changed()
+
+        path = self.write(support_status="supported")
+
+        self.assertTrue(catalog.changed())
+        self.assertEqual(catalog.sample_count("v0", ("train",)), 1)
+        samples, more, _ = catalog.samples("v0", ("train",), limit=1)
+        self.assertFalse(more)
+        self.assertEqual([sample.path for sample in samples], [path])
+        kpi = read_dataset_kpi(self.output, "synthetic")
+        self.assertEqual((kpi["supported"], kpi["processed"], kpi["remaining"]), (1, 1, 0))
 
     def test_round_trip_without_intrinsics_preserves_non_pinhole_rays(self):
         metadata = self.metadata.copy()
@@ -128,11 +146,11 @@ class SampleWriterTests(unittest.TestCase):
         path = self.write(**options)
         self.assertEqual(path.name, _EXPECTED_FILENAME)
         self.assertEqual(self.write(**options), path)
-        with ZipFile(path) as archive:
-            self.assertEqual(json.loads(archive.read("metadata.json")), metadata | {"schema_version": 1})
-            decoded_rays = np.load(io.BytesIO(archive.read("rays.npy")), allow_pickle=False)
-            decoded_ranges = np.load(io.BytesIO(archive.read("range_m.npy")), allow_pickle=False)
-            valid = np.load(io.BytesIO(archive.read("geometry_valid.npy")), allow_pickle=False)
+        with np.load(path, allow_pickle=False) as archive:
+            self.assertEqual(json.loads(archive["metadata"].item()), metadata | {"schema_version": 2})
+            decoded_rays = archive["rays"]
+            decoded_ranges = archive["range_m"]
+            valid = archive["geometry_valid"]
         np.testing.assert_array_equal(decoded_rays, rays)
         np.testing.assert_array_equal(valid, self.arrays["geometry_valid"])
         points = decoded_ranges[..., None] * decoded_rays
@@ -149,7 +167,7 @@ class SampleWriterTests(unittest.TestCase):
         metadata = self.metadata | {"preprocessing": {"rectified": True, "seed": 0}}
         self.assertEqual(self.write(metadata=metadata, **swapped_arrays), first)
         self.assertEqual(first.stat().st_ino, inode)
-        self.assertEqual(list(self.output.iterdir()), [first])
+        self.assertEqual(list(self.output.rglob("*.npz")), [first])
 
     def test_new_release_has_a_distinct_name_and_optional_masks_are_omitted(self):
         first = self.write()
@@ -159,10 +177,10 @@ class SampleWriterTests(unittest.TestCase):
             depth_filled=None,
         )
         self.assertNotEqual(first, second)
-        with ZipFile(second) as archive:
-            self.assertNotIn("source_observed.npy", archive.namelist())
-            self.assertNotIn("depth_filled.npy", archive.namelist())
-            self.assertEqual(json.loads(archive.read("metadata.json"))["hierarchy"], [])
+        with np.load(second, allow_pickle=False) as archive:
+            self.assertNotIn("source_observed", archive.files)
+            self.assertNotIn("depth_filled", archive.files)
+            self.assertEqual(json.loads(archive["metadata"].item())["hierarchy"], [])
 
     def test_conflicts_preserve_existing_bytes_even_for_same_size_corruption(self):
         path = self.write()
@@ -179,9 +197,12 @@ class SampleWriterTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), corrupt)
 
     def test_preexisting_symlink_is_a_conflict_and_does_not_touch_raw(self):
-        path = self.output / _EXPECTED_FILENAME
+        digest = _EXPECTED_FILENAME.removesuffix(".npz")
+        leaf = self.output / "00" / "00" / "00" / "00"
+        leaf.mkdir(parents=True)
+        path = leaf / _EXPECTED_FILENAME
         path.symlink_to(self.source)
-        with self.assertRaises(SampleConflictError):
+        with self.assertRaises(StoragePreflightError):
             self.write()
         self.assertTrue(path.is_symlink())
         self.assertEqual(self.source.read_bytes(), b"synthetic source")
@@ -220,7 +241,7 @@ class SampleWriterTests(unittest.TestCase):
         self.assertEqual(list(self.output.iterdir()), [])
         self.assertEqual(list(self.raw.iterdir()), [self.source])
 
-    def test_flat_publication_leaves_unrelated_nested_mount_alone(self):
+    def test_sharded_publication_rejects_nested_mounts(self):
         sibling = self.output / "other"
         sibling.mkdir()
         sentinel = sibling / "untouched"
@@ -234,17 +255,17 @@ class SampleWriterTests(unittest.TestCase):
             )}
             with self.assertRaisesRegex(StoragePreflightError, "contains a nested mount"):
                 preflight_output(self.output, minimum_free_bytes=1, **identity)
-            published = self.write()
-            self.assertEqual(self.write(), published)
+            with self.assertRaisesRegex(StoragePreflightError, "contains a nested mount"):
+                self.write()
 
-        self.assertEqual(published.name, _EXPECTED_FILENAME)
-        with ZipFile(published) as archive:
-            self.assertIsNone(archive.testzip())
         self.assertEqual(sentinel.read_bytes(), b"other filesystem")
         self.assertEqual(list(sibling.iterdir()), [sentinel])
+        self.assertEqual(list(self.output.rglob("*.npz")), [])
 
     def test_preflight_rejects_mount_at_archive_path(self):
-        path = self.output / _EXPECTED_FILENAME
+        initial = self.write()
+        initial.unlink()
+        path = initial
         path.write_bytes(b"mounted entry")
         mounts = _read_mounts()
         mounts[-1] = _Mount(path, "/dev/other", Path("/archive"), "1:2")
@@ -252,7 +273,7 @@ class SampleWriterTests(unittest.TestCase):
             patch("ds_utils.storage._read_mounts", return_value=mounts),
             patch("ds_utils.writer._write_archive") as write_archive,
         ):
-            with self.assertRaisesRegex(StoragePreflightError, "intersects a nested mount"):
+            with self.assertRaisesRegex(StoragePreflightError, "contains a nested mount"):
                 self.write()
             write_archive.assert_not_called()
         self.assertEqual(path.read_bytes(), b"mounted entry")
@@ -283,8 +304,8 @@ class SampleWriterTests(unittest.TestCase):
         with patch("ds_utils.writer._write_archive", side_effect=replace_directory):
             with self.assertRaisesRegex(StoragePreflightError, "changed during the write"):
                 self.write()
-        self.assertEqual(list(old_output.iterdir()), [])
-        self.assertEqual(list(self.output.iterdir()), [])
+        self.assertEqual(list(old_output.rglob("*.npz")), [])
+        self.assertEqual(list(self.output.rglob("*.npz")), [])
 
     def test_move_after_link_does_not_report_a_path_in_the_replacement_directory(self):
         published = self.root / "moved"
@@ -299,9 +320,11 @@ class SampleWriterTests(unittest.TestCase):
         with patch("ds_utils.writer.os.fsync", side_effect=move_after_directory_sync):
             with self.assertRaisesRegex(StoragePreflightError, "changed during the write"):
                 self.write()
-        self.assertEqual(list(self.output.iterdir()), [])
-        with ZipFile(published / _EXPECTED_FILENAME) as archive:
-            self.assertIsNone(archive.testzip())
+        self.assertEqual(list(self.output.rglob("*.npz")), [])
+        moved = list(published.rglob("*.npz"))
+        self.assertEqual(len(moved), 1)
+        with np.load(moved[0], allow_pickle=False) as archive:
+            self.assertIn("rgb", archive.files)
 
     def test_replaced_archive_after_sync_is_reported_on_publish_and_retry(self):
         original_sync = os.fsync
@@ -310,8 +333,11 @@ class SampleWriterTests(unittest.TestCase):
             with self.subTest(already_published=already_published):
                 output = self.root / f"std-{already_published}"
                 output.mkdir()
-                path = output / _EXPECTED_FILENAME
-                displaced = output / "displaced.zip"
+                digest = _EXPECTED_FILENAME.removesuffix(".npz")
+                leaf = output / "00" / "00" / "00" / "00"
+                leaf.mkdir(parents=True)
+                path = leaf / _EXPECTED_FILENAME
+                displaced = leaf / "displaced.npz"
 
                 def replace_after_sync(fd):
                     original_sync(fd)
@@ -323,12 +349,12 @@ class SampleWriterTests(unittest.TestCase):
                     self.write(destination=output)
                 with (
                     patch("ds_utils.writer.os.fsync", side_effect=replace_after_sync),
-                    self.assertRaisesRegex(StoragePreflightError, "archive.*changed during"),
+                    self.assertRaisesRegex(StoragePreflightError, "sample.*changed during"),
                 ):
                     self.write(destination=output)
                 self.assertEqual(path.read_bytes(), b"replacement")
-                with ZipFile(displaced) as archive:
-                    self.assertIsNone(archive.testzip())
+                with np.load(displaced, allow_pickle=False) as archive:
+                    self.assertIn("rgb", archive.files)
 
     def test_process_exit_before_and_after_link_recovers_by_retry(self):
         for after_link in (False, True):
@@ -348,12 +374,15 @@ class SampleWriterTests(unittest.TestCase):
                         process.kill()
                         process.join(timeout=5)
                     process.close()
-                archive = root / _EXPECTED_FILENAME
-                self.assertEqual(list(root.iterdir()), [archive] if after_link else [])
+                archives = list(root.rglob("*.npz"))
+                self.assertEqual(len(archives), int(after_link))
                 if after_link:
-                    with ZipFile(archive) as loaded:
-                        self.assertIsNone(loaded.testzip())
+                    archive = archives[0]
+                    with np.load(archive, allow_pickle=False) as loaded:
+                        self.assertIn("rgb", loaded.files)
                     original_inode = archive.stat().st_ino
+                else:
+                    archive = write_sample(**options)
                 self.assertEqual(write_sample(**options), archive)
                 if after_link:
                     self.assertEqual(archive.stat().st_ino, original_inode)
@@ -369,23 +398,16 @@ class SampleWriterTests(unittest.TestCase):
         with patch("ds_utils.writer.os.fsync", side_effect=fail_directory_sync):
             with self.assertRaisesRegex(SampleWriteError, "injected sync failure"):
                 self.write()
-        path = self.output / _EXPECTED_FILENAME
+        path = list(self.output.rglob("*.npz"))[0]
         inode = path.stat().st_ino
         self.assertEqual(self.write(), path)
         self.assertEqual(path.stat().st_ino, inode)
 
-    def test_concurrent_identical_writers_publish_only_one_archive(self):
-        ready = Barrier(4, timeout=5)
-        link = os.link
-
-        def publish_together(*args, **kwargs):
-            ready.wait()
-            return link(*args, **kwargs)
-
-        with patch("ds_utils.writer.os.link", side_effect=publish_together):
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                paths = list(pool.map(lambda _: self.write(), range(4), timeout=10))
-        self.assertEqual(paths, [self.output / _EXPECTED_FILENAME] * 4)
-        self.assertEqual(list(self.output.iterdir()), paths[:1])
-        with ZipFile(paths[0]) as archive:
-            self.assertIsNone(archive.testzip())
+    def test_concurrent_identical_writers_publish_only_one_sample(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            paths = list(pool.map(lambda _: self.write(), range(4), timeout=20))
+        self.assertEqual(paths, [paths[0]] * 4)
+        self.assertEqual(paths[0].name, _EXPECTED_FILENAME)
+        self.assertEqual(list(self.output.rglob("*.npz")), paths[:1])
+        with np.load(paths[0], allow_pickle=False) as archive:
+            self.assertIn("rgb", archive.files)

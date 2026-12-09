@@ -9,7 +9,6 @@ import numpy as np
 from PIL import Image
 
 from .geometry import PinholeIntrinsics
-from .sample import validate_sample_arrays
 from .writer import write_sample
 
 
@@ -51,7 +50,6 @@ def load_frame(raw, name):
     distances = np.full(codes.shape, np.nan, dtype=np.float32)
     distances[valid] = codes[valid] * (50.0 / 65535) * lengths[valid]
     arrays = dict(rgb=rgb, range_m=distances, rays=rays, geometry_valid=valid)
-    validate_sample_arrays(**arrays)
     relative = (CORE / "rgb" / f"{name}.png").as_posix()
     metadata = dict(dataset="iBims-1", release="iBims-1 core raw (m1455541)",
                     hierarchy=list((CORE / "rgb").parts), source_id=relative, source_path=relative,
@@ -63,7 +61,11 @@ def load_frame(raw, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("image", help="core imagelist stem, e.g. corridor_01")
+    parser.add_argument(
+        "image", nargs="*",
+        help="explicit core imagelist stems, e.g. corridor_01 (or use --all)",
+    )
+    parser.add_argument("--all", action="store_true", help="process every stem in the core imagelist")
     parser.add_argument("--check-only", action="store_true")
     parser.add_argument("--expected-mount")
     parser.add_argument("--expected-source")
@@ -75,12 +77,21 @@ def main():
         from config import dataset_paths
 
         paths = dataset_paths["iBims-1"]
-        metadata, arrays = load_frame(paths["raw"], args.image)
-        print(f"{args.image}: {arrays['geometry_valid'].sum()} valid pixels")
-        if not args.check_only:
-            print(write_sample(paths["std"], raw_roots=[p["raw"] for p in dataset_paths.values()],
-                               expected_mount=args.expected_mount, expected_source=args.expected_source,
-                               expected_mount_root=args.expected_mount_root, metadata=metadata, **arrays))
+        if args.all and args.image:
+            parser.error("--all cannot be combined with explicit image stems")
+        if not args.all and not args.image:
+            parser.error("provide one or more image stems, or use --all")
+        names = (_core_path(paths["raw"], "imagelist.txt").read_text().split()
+                 if args.all else args.image)
+        if len(set(names)) != len(names):
+            parser.error("image stems must not be repeated")
+        for name in names:
+            metadata, arrays = load_frame(paths["raw"], name)
+            print(f"{name}: {arrays['geometry_valid'].sum()} valid pixels")
+            if not args.check_only:
+                print(write_sample(paths["std"], raw_roots=[p["raw"] for p in dataset_paths.values()],
+                                   expected_mount=args.expected_mount, expected_source=args.expected_source,
+                                   expected_mount_root=args.expected_mount_root, metadata=metadata, **arrays))
     except (KeyError, ValueError, OSError, RuntimeError) as exc:
         parser.exit(1, f"iBims-1: {exc}\n")
 

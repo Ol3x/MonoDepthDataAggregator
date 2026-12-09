@@ -6,13 +6,15 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path, PurePosixPath
+import sqlite3
 import stat
-from zipfile import ZipFile
+import zipfile
 
 import numpy as np
 
 from .geometry import PinholeIntrinsics
 from .sample import validate_sample_arrays
+from .sharding import allocate_sample_shard
 from .storage import StoragePreflightError, _mount_id, _open_directory, _verified_output
 
 
@@ -22,6 +24,7 @@ _REQUIRED_METADATA_FIELDS = {*_TEXT_FIELDS, "hierarchy", "preprocessing"}
 _METADATA_FIELDS = _REQUIRED_METADATA_FIELDS | {"intrinsics"}
 _INTRINSIC_FIELDS = {"fx", "fy", "cx", "cy"}
 _ARCHIVE_OVERHEAD_BYTES = 64 * 1024
+_SAMPLE_SCHEMA_VERSION = 2
 
 
 class SampleWriteError(RuntimeError):
@@ -54,7 +57,7 @@ def _validate_pinhole_intrinsics(intrinsics: object) -> None:
 
 
 def _archive_name(dataset: str, release: str, source_id: str) -> str:
-    return sha256(_json_bytes([dataset, release, source_id])).hexdigest() + ".zip"
+    return sha256(_json_bytes([dataset, release, source_id])).hexdigest() + ".npz"
 
 
 def _archive_metadata(metadata: dict) -> tuple[str, bytes]:
@@ -85,7 +88,7 @@ def _archive_metadata(metadata: dict) -> tuple[str, bytes]:
     if not isinstance(parameters, dict):
         raise ValueError("metadata preprocessing must be a JSON object")
     try:
-        encoded = _json_bytes({"schema_version": 1, **metadata})
+        encoded = _json_bytes({"schema_version": _SAMPLE_SCHEMA_VERSION, **metadata})
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise ValueError("metadata preprocessing must contain finite JSON values") from exc
     if json.loads(encoded)["preprocessing"] != parameters:
@@ -94,14 +97,22 @@ def _archive_metadata(metadata: dict) -> tuple[str, bytes]:
 
 
 def _write_archive(stream, metadata: bytes, arrays: dict[str, np.ndarray]) -> None:
-    with ZipFile(stream, "w") as archive:
-        with archive.open("metadata.json", "w", force_zip64=True) as member:
-            member.write(metadata)
-        for name, value in arrays.items():
-            array = np.asarray(value)
-            array = np.ascontiguousarray(array, dtype=array.dtype.newbyteorder("<"))
-            with archive.open(name + ".npy", "w", force_zip64=True) as member:
-                np.lib.format.write_array(member, array, version=(1, 0), allow_pickle=False)
+    """Write a deterministic, fast-compressed NPZ without object arrays."""
+    payload = {"metadata": np.asarray(metadata.decode("ascii"))}
+    for name, value in arrays.items():
+        array = np.asarray(value)
+        payload[name] = np.ascontiguousarray(array, dtype=array.dtype.newbyteorder("<"))
+    with zipfile.ZipFile(
+        stream, mode="w", compression=zipfile.ZIP_DEFLATED,
+        compresslevel=1, allowZip64=True,
+    ) as archive:
+        for name, array in payload.items():
+            entry = zipfile.ZipInfo(f"{name}.npy", date_time=(1980, 1, 1, 0, 0, 0))
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            entry.create_system = 3
+            entry.external_attr = 0o600 << 16
+            with archive.open(entry, mode="w", force_zip64=True) as member:
+                np.lib.format.write_array(member, array, allow_pickle=False)
 
 
 @contextmanager
@@ -129,11 +140,14 @@ def _matches_existing(stream, fd: int) -> bool:
 
 
 def _check_directory(output: Path, directory: int) -> None:
-    with _open_directory(output) as current:
-        if _mount_id(current) != _mount_id(directory) or not os.path.samestat(
-            os.fstat(current), os.fstat(directory)
-        ):
-            raise StoragePreflightError(f"Output directory {output} changed during the write")
+    try:
+        with _open_directory(output) as current:
+            if _mount_id(current) != _mount_id(directory) or not os.path.samestat(
+                os.fstat(current), os.fstat(directory)
+            ):
+                raise StoragePreflightError(f"Output directory {output} changed during the write")
+    except OSError as exc:
+        raise StoragePreflightError(f"Output directory {output} changed during the write") from exc
 
 
 def write_sample(
@@ -143,15 +157,17 @@ def write_sample(
     expected_mount: str | Path,
     expected_source: str,
     metadata: dict,
+    support_status: str | None = None,
     rgb: np.ndarray,
     range_m: np.ndarray,
     rays: np.ndarray,
     geometry_valid: np.ndarray,
     source_observed: np.ndarray | None = None,
     depth_filled: np.ndarray | None = None,
+    disparity_px: np.ndarray | None = None,
     expected_mount_root: str | Path = "/",
 ) -> Path:
-    """Publish one ZIP archive into an existing, preflighted std directory.
+    """Publish one NPZ sample into a four-level numeric-sharded std directory.
 
     Supply all configured raw roots and independently confirmed mount values.
     Keep input arrays stable throughout the call. Retrying identical content
@@ -166,21 +182,25 @@ def write_sample(
         geometry_valid=geometry_valid,
         source_observed=source_observed,
         depth_filled=depth_filled,
+        disparity_px=disparity_px,
     )
     arrays = {"rgb": rgb, "range_m": range_m, "rays": rays, "geometry_valid": geometry_valid}
     if source_observed is not None:
         arrays["source_observed"] = source_observed
     if depth_filled is not None:
         arrays["depth_filled"] = depth_filled
+    if disparity_px is not None:
+        arrays["disparity_px"] = disparity_px
     budget = len(encoded) + sum(np.asarray(value).nbytes for value in arrays.values())
-    with _verified_output(
+    with allocate_sample_shard(
         destination,
+        name,
         raw_roots=raw_roots,
         expected_mount=expected_mount,
         expected_source=expected_source,
         expected_mount_root=expected_mount_root,
         minimum_free_bytes=budget + _ARCHIVE_OVERHEAD_BYTES,
-        entry_name=name,
+        max_files=64,
     ) as (output, directory):
         try:
             fd = os.open(".", os.O_TMPFILE | os.O_RDWR, 0o644, dir_fd=directory)
@@ -200,15 +220,26 @@ def write_sample(
                 except FileExistsError:
                     archive_fd = entries.enter_context(_open_archive_entry(directory, name))
                     if not _matches_existing(stream, archive_fd):
-                        raise SampleConflictError(f"Existing archive differs for {output / name}")
+                        raise SampleConflictError(f"Existing sample differs for {output / name}")
                 os.fsync(directory)
                 _check_directory(output, directory)
-                # Keep the linked or compared inode open until its name is checked.
                 with _open_archive_entry(directory, name) as current:
                     if not os.path.samestat(os.fstat(current), os.fstat(archive_fd)):
                         raise StoragePreflightError(
-                            f"Output archive {output / name} changed during the write"
+                            f"Output sample {output / name} changed during the write"
                         )
         except OSError as exc:
-            raise SampleWriteError(f"Cannot write archive {output / name}: {exc}") from exc
+            raise SampleWriteError(f"Cannot write sample {output / name}: {exc}") from exc
+        try:
+            from .curation_catalog import register_published_sample
+
+            relative_path = (output / name).relative_to(Path(destination)).as_posix()
+            register_published_sample(
+                destination, name, relative_path, metadata, support_status=support_status
+            )
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            # A committed archive without a matching sample-state record would
+            # make the KPI and curation lifecycle disagree. Fail so a retry
+            # records the already-published archive before moving on.
+            raise SampleWriteError(f"Cannot update the sample catalog for {output / name}: {exc}") from exc
     return output / name
